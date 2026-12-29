@@ -1,140 +1,92 @@
 # 企业审批系统
 
-B/S 体系软件设计课程大作业。员工在线提交请假、报销申请，部门经理和财务逐级审批。
+B/S 体系软件设计课程大作业：员工在线提交请假、报销申请，部门经理和财务逐级审批，申请人随时看到单子走到哪一步。原生 HTML/CSS/JS + FastAPI + PostgreSQL，Docker Compose 部署。
 
-需求、角色、状态和权限见 [docs/requirements.md](docs/requirements.md)。
+[![测试](https://github.com/Darioyy/zju-bs-lab/actions/workflows/test.yml/badge.svg)](https://github.com/Darioyy/zju-bs-lab/actions/workflows/test.yml)
 
-## 技术栈
+**线上地址**：<http://122.51.47.239/>（接口文档 <http://122.51.47.239/docs>）。每天凌晨 4 点恢复成演示数据。
 
-- 前端：原生 HTML、CSS、JavaScript，不用框架
-- 后端：Python 3.10+，FastAPI
-- 数据库：PostgreSQL 13+，不用 ORM，SQL 都写在 Repository 层（psycopg 3）
-- 部署：Docker Compose
+演示账号的密码都是 `123456`：
 
-## 目录
+| 账号 | 身份 | 适合演示 |
+|---|---|---|
+| chenjie | 技术部员工 | 提交请假、报销 |
+| zhangwei | 技术部经理 | 审批第 1 级 |
+| wangfang | 财务 | 审批报销的第 2 级 |
+| lina / liuyang | 市场部经理 / 员工 | 另一个部门，看不到技术部的单子 |
+| admin | 管理员 | 管理部门和用户，可以代审任何一级 |
 
-```
-app/
-  main.py            入口，挂路由和静态页面
-  config.py          配置（环境变量）
-  db.py              连接池
-  deps.py            依赖：数据库连接、当前登录用户
-  schemas.py         请求体格式
-  errors.py          业务错误
-  handlers.py        错误转成 JSON 响应
-  security.py        密码哈希、登录 token
-  workflow.py        状态机和权限规则（纯函数）
-  accounts.py        管理部门和用户的规则（纯函数）
-  validation.py      跨字段校验
-  routers/           路由层：HTTP 相关
-  services/          业务层：检查状态和权限、管理事务
-  repositories/      数据层：所有 SQL
-static/              页面、js、css
-db/
-  schema.sql         建表
-  seed.sql           演示数据
-  examples.sql       页面要用的查询，以及数据库约束的验证
-tests/               纯逻辑测试，不需要数据库
-tests/api/           接口测试和数据库约束测试，要连 PostgreSQL
-docs/requirements.md 需求说明
-Dockerfile           后端镜像
-docker-compose.yml   数据库 + 后端一起启动
-```
+## 截图
 
-一个请求经过的层次：
+| 单据详情：审批流程和记录 | 待我审批：待处理 / 已处理 |
+|---|---|
+| ![单据详情](docs/images/detail.png) | ![待我审批](docs/images/todo.png) |
 
-```
-页面 fetch → routers（取参数）→ services（状态机、权限、事务）→ repositories（SQL）→ PostgreSQL
-```
+手机上也能用：![手机上的单据详情](docs/images/mobile.png)
 
-## 运行
+## 功能
 
-### 用 Docker
+- 登录、退出；自己改密码；同一账号连续输错 5 次密码锁 15 分钟
+- 请假（一级审批：部门经理）和报销（两级审批：部门经理、财务）
+- 草稿可以修改、删除；提交后可以撤回；被驳回的改回草稿再提交，审批从第 1 级重新开始，历史记录保留
+- 待我审批分「待处理」和「已处理」，导航栏显示待审数量
+- 详情页的流程条写明每一级由谁审，审到哪一级
+- 管理员管理部门和用户：指定经理、停用、重置密码
+- 手机上能用；页面能用键盘操作，提示信息读屏软件能读到
+
+完整的业务规则见 [docs/requirements.md](docs/requirements.md)。
+
+## 三类异常情况怎么处理
+
+| 情况 | 例子 | 页面 | 后端 | 数据库兜底 | 测试 |
+|---|---|---|---|---|---|
+| 输入错误 | 结束日期早于开始日期；金额超过 10 万；驳回不写理由 | 提交前先检查，错误显示在输入框下面（`static/js/form.js` 的 `validate`） | 字段格式由 `app/schemas.py` 检查，跨字段规则在 `app/validation.py`，返回 422 和出错字段 | CHECK 约束（`db/schema.sql`） | `test_leave_validation`、`test_expense_validation`、`test_blank_title_and_unknown_field`、`test_rejected_by_database` |
+| 权限不足 | 没登录；看别的部门的单子；审批自己的申请；普通员工调管理接口 | 只显示后端给的可做操作（详情接口的 `actions`） | 没登录 401（`app/deps.py`）；能不能看、能不能审由 `app/workflow.py` 的 `can_view`、`can_approve` 判断，返回 403 | 无 | `test_not_logged_in`、`test_other_department_manager_cannot_view`、`test_cannot_approve_own_request`、`test_only_admin` |
+| 重复操作 | 连点保存；两个人同时审批同一张单；连续输错密码 | 请求发出后按钮禁用，回来再恢复；新建时带随机 `client_key` | 修改都带版本号，版本对不上返回 409（`app/services/requests.py` 的 `_save_fields`）；同一 `client_key` 只建一张单；输错 5 次返回 429 | 唯一约束：同一人的 `client_key`、同一张单同一轮同一级的审批记录 | `test_two_approvers_at_once_only_one_succeeds`、`test_same_form_submitted_twice_at_once`、`test_double_click_approve`、`test_lock_after_five_failures` |
+
+课件每条要求对应的代码和测试见 [docs/acceptance.md](docs/acceptance.md)。
+
+## 快速启动
+
+要装 Docker：
 
 ```bash
 docker compose up --build
 ```
 
-第一次启动时数据库自动建表、导入演示数据。浏览器打开 <http://localhost:8000>，接口文档在 <http://localhost:8000/docs>。
+浏览器打开 <http://localhost:8000>，接口文档在 <http://localhost:8000/docs>。不用 Docker 的开发方式、跑测试、部署到服务器，见 [docs/deployment.md](docs/deployment.md)。
 
-`Ctrl+C` 停止；`docker compose down -v` 连数据一起删掉，下次启动重新导入演示数据。
+## 架构
 
-### 开发时
-
-数据库用 Docker，后端在本机跑，改了代码自动重启：
-
-```bash
-docker compose up -d db
-python3 -m venv .venv                      # Ubuntu 报缺少 venv 模块时先 sudo apt install python3-venv
-.venv/bin/pip install -r requirements-dev.txt
-.venv/bin/uvicorn app.main:app --reload
+```mermaid
+flowchart LR
+    B["浏览器<br/>static/ 原生 HTML/CSS/JS"] -->|"fetch /api，cookie 带登录状态"| N["nginx<br/>反向代理、gzip"]
+    N --> R
+    subgraph A["FastAPI（app/）"]
+        R["routers<br/>取参数、选状态码"] --> S["services<br/>状态、权限、事务"]
+        S --> W["workflow / validation / accounts<br/>纯函数规则"]
+        S --> P["repositories<br/>全部 SQL"]
+    end
+    P --> D[("PostgreSQL 16")]
 ```
 
-浏览器打开 <http://127.0.0.1:8000>。数据库地址默认是 `postgresql://postgres:postgres@localhost:5432/approval`，和 `docker-compose.yml` 一致；用自己装的 PostgreSQL 时设环境变量 `DATABASE_URL`，再用 `db/schema.sql`、`db/seed.sql` 建表和导入演示数据。
+服务器上 nginx、后端、数据库各是一个容器，只有 nginx 对外开端口；本地运行时没有 nginx，浏览器直接访问后端的 8000 端口。各层的职责、数据模型、并发控制和安全措施见 [docs/design.md](docs/design.md)。
 
-### 测试
+## 文档
 
-```bash
-.venv/bin/pytest
-```
+| 文档 | 内容 |
+|---|---|
+| [docs/requirements.md](docs/requirements.md) | 需求：角色、状态机、谁能做什么、校验规则、出错时的表现 |
+| [docs/design.md](docs/design.md) | 设计：分层、ER 图、并发控制、安全、HTTP 语义、接口一览、技术选型 |
+| [docs/acceptance.md](docs/acceptance.md) | 验收对照：课件每条要求 → 代码位置 → 测试 → 演示视频时间点 |
+| [docs/deployment.md](docs/deployment.md) | 运行与部署：本地、测试、服务器从零部署、环境变量、健康检查结果 |
+| `/docs` | 接口文档（Swagger UI）：每个接口的参数、响应结构和错误码 |
 
-- `tests/` 下是状态机、校验、密码等纯逻辑测试，不需要数据库。
-- `tests/api/` 下是接口测试和数据库约束测试。它们连单独的测试库 `approval_test`（没有会自动建，每个测试前清空并重新导入演示数据，不碰 `approval` 库），先 `docker compose up -d db` 就能跑；连不上数据库时自动跳过。换地址设 `TEST_DATABASE_URL`，库名必须以 `_test` 结尾。
-- 每次推送到 GitHub，Actions 会自动跑全部测试（`.github/workflows/test.yml`），并按上面的 Docker 方式构建启动一次，确认健康检查和登录正常。那里设了 `REQUIRE_TEST_DB=1`，连不上数据库算失败，不会跳过。
+## 四个阶段
 
-演示账号的密码都是 `123456`：
+- [x] 需求与数据模型：标签 `v0.1` → `501a6dd`
+- [x] 首个完整功能（登录、提交、审批通过或驳回）：标签 `v0.2` → `1222103`
+- [x] 测试与部署（接口测试、数据库约束测试、Docker Compose）：标签 `v0.3` → `2cc6d1e`
+- [ ] 最终演示：标签 `v1.0`
 
-| 账号 | 姓名 | 说明 |
-|---|---|---|
-| admin | 系统管理员 | 管理员 |
-| zhangwei | 张伟 | 技术部经理 |
-| lina | 李娜 | 市场部经理 |
-| wangfang | 王芳 | 财务部经理，财务 |
-| chenjie | 陈杰 | 技术部员工 |
-| liuyang | 刘洋 | 市场部员工 |
-
-## 接口
-
-都在 `/api` 下，登录状态放在 HttpOnly cookie 里。
-
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| POST | `/login` | 登录 |
-| POST | `/logout` | 退出 |
-| GET | `/me` | 当前用户 |
-| GET | `/health` | 健康检查，不用登录：数据库正常返回 200，否则 503 |
-| GET | `/requests?status=` | 我的申请，按更新时间倒序 |
-| GET | `/requests/todo` | 待我审批 |
-| GET | `/requests/todo/count` | 待我审批的数量，导航栏用 |
-| POST | `/requests` | 新建草稿，带 `client_key` 防重复 |
-| GET | `/requests/{id}` | 详情，含每一级由谁审、审批记录和当前用户能做的操作 |
-| PUT | `/requests/{id}` | 修改草稿 |
-| DELETE | `/requests/{id}?version=` | 删除草稿 |
-| POST | `/requests/{id}/submit` | 提交 |
-| POST | `/requests/{id}/withdraw` | 撤回 |
-| POST | `/requests/{id}/reopen` | 被驳回后改回草稿 |
-| POST | `/requests/{id}/approve` | 通过当前一级 |
-| POST | `/requests/{id}/reject` | 驳回，必须写理由 |
-
-管理接口在 `/api/admin` 下，只有管理员能用：
-
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `/departments` | 部门列表，含经理和在职人数 |
-| POST | `/departments` | 新建部门 |
-| PUT | `/departments/{id}` | 改名、指定经理 |
-| GET | `/users` | 用户列表 |
-| POST | `/users` | 新建用户 |
-| PUT | `/users/{id}` | 改姓名、角色、部门 |
-| POST | `/users/{id}/deactivate` | 停用 |
-| POST | `/users/{id}/activate` | 启用 |
-| POST | `/users/{id}/password` | 重置密码 |
-
-修改类的操作都要带上页面看到的 `version`，单子已经被别人改过时返回 409。
-
-## 进度
-
-- [x] 需求与数据模型
-- [x] 首个完整功能：登录、提交、审批通过或驳回
-- [x] 测试与部署
-- [ ] 最终演示
+`v0.3` 之后加了持续集成、接口响应结构与缓存头、真并发测试、已处理列表、改密码、登录锁定、界面与可访问性改进和服务器部署，见 [提交记录](https://github.com/Darioyy/zju-bs-lab/commits/main)。
