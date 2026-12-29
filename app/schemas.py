@@ -83,6 +83,15 @@ class UserCreate(UserEdit):
     password: str = Field(min_length=6, max_length=128)
 
 
+class PasswordChangeIn(BaseModel):
+    """用户自己改密码。密码不去首尾空格，所以不继承 Strict。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    old_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=6, max_length=128)
+
+
 class PasswordIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

@@ -3,7 +3,8 @@
 -- 用法：psql -U postgres -d approval -f db/schema.sql
 -- 会先删掉同名的表再重建，表里原有的数据全部丢失，只在开发时用。
 
-DROP TABLE IF EXISTS approvals, expense_details, leave_details, requests, sessions, users, departments CASCADE;
+DROP TABLE IF EXISTS approvals, expense_details, leave_details, requests, sessions,
+                     login_failures, users, departments CASCADE;
 
 
 -- 部门 -----------------------------------------------------------------
@@ -50,6 +51,17 @@ CREATE TABLE sessions (
 
 CREATE INDEX ON sessions (user_id);
 CREATE INDEX ON sessions (expires_at);
+
+
+-- 登录失败计数 ---------------------------------------------------------
+-- 按输入的用户名记，不存在的用户名也记，所以不引用 users 表。
+-- 连续输错 5 次锁 15 分钟，登录成功或管理员重置密码时删掉这一行
+
+CREATE TABLE login_failures (
+    username      varchar(32) PRIMARY KEY,
+    failed_count  integer NOT NULL DEFAULT 0,
+    locked_until  timestamptz                  -- 锁到什么时候，没锁为 NULL
+);
 
 
 -- 申请单 ---------------------------------------------------------------

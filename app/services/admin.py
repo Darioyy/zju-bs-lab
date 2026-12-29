@@ -8,7 +8,7 @@ from psycopg import errors as pg_errors
 
 from .. import accounts, security
 from ..errors import Conflict, Invalid, NotFound
-from ..repositories import departments, sessions, users
+from ..repositories import departments, login_failures, sessions, users
 from ..schemas import DepartmentEdit, UserCreate, UserEdit
 
 
@@ -81,11 +81,12 @@ def set_active(conn: Connection, admin: dict, user_id: int, active: bool) -> Non
 
 
 def reset_password(conn: Connection, user_id: int, password: str) -> None:
-    """重置后原来登录的地方都要重新登录。"""
-    _get_user(conn, user_id)
+    """重置后原来登录的地方都要重新登录。输错密码被锁的也一并解锁。"""
+    target = _get_user(conn, user_id)
     with conn.transaction():
         users.set_password(conn, user_id, security.hash_password(password))
         sessions.delete_by_user(conn, user_id)
+        login_failures.clear(conn, target["username"])
 
 
 # 内部函数 --------------------------------------------------------------

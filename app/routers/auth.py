@@ -4,16 +4,23 @@ from fastapi import APIRouter, Cookie, Response
 
 from .. import config
 from ..deps import SESSION_COOKIE, Conn, CurrentUser
-from ..responses import UserOut, error_docs
-from ..schemas import LoginIn
+from ..responses import ErrorOut, UserOut, error_docs
+from ..schemas import LoginIn, PasswordChangeIn
 from ..services import auth as service
 
 router = APIRouter(tags=["登录"])
 
 
-@router.post("/login", response_model=UserOut, responses=error_docs(401, 422))
+LOCKED = {429: {"model": ErrorOut,
+                "description": "同一个用户名连续输错 5 次密码，锁 15 分钟；响应头 Retry-After 是剩余秒数"}}
+
+
+@router.post("/login", response_model=UserOut, responses={**error_docs(401, 422), **LOCKED})
 def login(body: LoginIn, response: Response, conn: Conn):
-    """登录成功后，登录状态放在 HttpOnly cookie 里，返回当前用户。"""
+    """登录成功后，登录状态放在 HttpOnly cookie 里，返回当前用户。
+
+    连续输错 5 次锁 15 分钟，锁定期间不验证密码，直接返回 429。不存在的用户名也照样计数。
+    """
     user, token = service.login(conn, body.username, body.password)
     response.set_cookie(
         SESSION_COOKIE,
@@ -39,3 +46,10 @@ def logout(response: Response, conn: Conn,
 def me(user: CurrentUser):
     """当前登录的用户。"""
     return user
+
+
+@router.post("/me/password", status_code=204, responses=error_docs(401, 422))
+def change_password(body: PasswordChangeIn, user: CurrentUser, conn: Conn,
+                    session: Annotated[str | None, Cookie()] = None):
+    """改自己的密码。原密码不对返回 422；改完其他地方的登录失效，当前这个保持登录。"""
+    service.change_password(conn, user, session, body.old_password, body.new_password)

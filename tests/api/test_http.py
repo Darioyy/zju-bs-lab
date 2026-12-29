@@ -75,7 +75,7 @@ def test_security_headers_on_pages_and_api(client):
 
 
 def test_docs_page_has_no_csp(client):
-    # Swagger UI 要从 CDN 加载脚本，严格的 CSP 会让 /docs 打不开
+    # Swagger UI 的页面里有内联脚本，严格的 CSP 会让 /docs 打不开
     r = client().get("/docs")
     assert r.status_code == 200
     assert "content-security-policy" not in r.headers
@@ -84,7 +84,7 @@ def test_docs_page_has_no_csp(client):
 def test_pages_have_no_inline_style_or_script(client):
     # CSP 不允许内联样式和脚本，页面里写了就会失效
     c = client()
-    for page in ("login", "index", "todo", "form", "detail", "admin"):
+    for page in ("login", "index", "todo", "form", "detail", "admin", "password"):
         html = c.get(f"/{page}.html").text
         assert "style=" not in html, page
         assert "<script>" not in html, page

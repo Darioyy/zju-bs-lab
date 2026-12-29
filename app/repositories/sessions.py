@@ -33,6 +33,14 @@ def delete_expired(conn: Connection) -> None:
     conn.execute("DELETE FROM sessions WHERE expires_at <= now()")
 
 
+def delete_others(conn: Connection, user_id: int, keep_token_hash: str) -> None:
+    """删掉这个用户除当前会话以外的会话（自己改密码时用）。"""
+    conn.execute(
+        "DELETE FROM sessions WHERE user_id = %s AND token_hash <> %s",
+        (user_id, keep_token_hash),
+    )
+
+
 def delete_by_user(conn: Connection, user_id: int) -> None:
     """让这个用户所有已登录的地方都失效（停用、重置密码时用）。"""
     conn.execute("DELETE FROM sessions WHERE user_id = %s", (user_id,))

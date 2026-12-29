@@ -64,7 +64,7 @@ def db(database):
     with psycopg.connect(database, autocommit=True, row_factory=dict_row) as conn:
         conn.execute("""
             TRUNCATE approvals, expense_details, leave_details, requests, sessions,
-                     users, departments RESTART IDENTITY CASCADE
+                     login_failures, users, departments RESTART IDENTITY CASCADE
         """)
         conn.execute(SEED)
         yield conn

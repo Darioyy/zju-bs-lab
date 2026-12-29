@@ -153,6 +153,7 @@ async function initPage() {
     // 姓名和退出放在一起，窄屏折行时一起换到第二行
     el('span', { class: 'account' },
       el('span', { class: 'who' }, user.display_name),
+      link('password.html', '改密码'),
       el('button', { class: 'link', onclick: logout }, '退出')),
   ].filter(Boolean));
   // 待我审批页自己会取列表，用列表的长度就行，不用再请求一次

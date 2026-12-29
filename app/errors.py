@@ -31,6 +31,16 @@ class Conflict(AppError):
     status_code = 409
 
 
+class TooManyAttempts(AppError):
+    """密码连续输错太多次，账号暂时锁定。retry_after 是还要等多少秒。"""
+
+    status_code = 429
+
+    def __init__(self, message: str, retry_after: int):
+        super().__init__(message)
+        self.retry_after = retry_after
+
+
 class Invalid(AppError):
     """输入格式没问题，但不符合业务规则，例如结束日期早于开始日期。
 

@@ -11,7 +11,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from psycopg import errors as pg_errors
 
-from .errors import AppError, Invalid
+from .errors import AppError, Invalid, TooManyAttempts
 
 # pydantic 的错误类型 → 中文提示，{} 里的值从错误的 ctx 里取
 MESSAGES = {
@@ -57,7 +57,11 @@ def install(app: FastAPI) -> None:
                       for field, msg in exc.errors.items()]
         else:
             detail = exc.message
-        return JSONResponse({"detail": detail}, status_code=exc.status_code)
+        headers = None
+        if isinstance(exc, TooManyAttempts):
+            # 429 按 HTTP 的约定带上 Retry-After：多少秒以后可以再试
+            headers = {"Retry-After": str(exc.retry_after)}
+        return JSONResponse({"detail": detail}, status_code=exc.status_code, headers=headers)
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
