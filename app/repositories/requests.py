@@ -3,13 +3,16 @@ from uuid import UUID
 from psycopg import Connection, sql
 
 # 单据加上申请人姓名、部门名和部门经理，权限判断要用 manager_id
-SELECT_REQUEST = """
-    SELECT r.*, u.display_name AS applicant_name,
-           d.name AS department_name, d.manager_id
+COLUMNS = """
+    r.*, u.display_name AS applicant_name,
+    d.name AS department_name, d.manager_id
+"""
+FROM = """
     FROM requests r
     JOIN users u ON u.id = r.applicant_id
     JOIN departments d ON d.id = r.department_id
 """
+SELECT_REQUEST = "SELECT" + COLUMNS + FROM
 
 # update_fields 只允许改这些列，防止调用方传进别的列名拼进 SQL
 UPDATABLE = {"title", "status", "round", "total_steps", "current_step",
@@ -17,7 +20,13 @@ UPDATABLE = {"title", "status", "round", "total_steps", "current_step",
 
 
 def get(conn: Connection, request_id: int) -> dict | None:
-    return conn.execute(SELECT_REQUEST + "WHERE r.id = %s", (request_id,)).fetchone()
+    """单据，另外带上 approver_ids：在这张单上审批过的人（所有轮次），权限判断要用。"""
+    return conn.execute(
+        "SELECT" + COLUMNS + """,
+            ARRAY(SELECT a.approver_id FROM approvals a WHERE a.request_id = r.id) AS approver_ids
+        """ + FROM + "WHERE r.id = %s",
+        (request_id,),
+    ).fetchone()
 
 
 def list_by_applicant(conn: Connection, applicant_id: int, status: str | None) -> list[dict]:
@@ -65,6 +74,28 @@ def count_todo(conn: Connection, user: dict) -> int:
         _todo_params(user),
     ).fetchone()
     return row["n"]
+
+
+def list_done(conn: Connection, user_id: int) -> list[dict]:
+    """user 审批过的单子，每张一行，按 user 最后一次审批的时间倒序。
+
+    同一张单 user 可能审过几次（驳回后重新提交，又轮到他），只取最后一次，
+    带上那次的结论 my_decision 和时间 my_decided_at。
+    """
+    return conn.execute(
+        """
+        SELECT * FROM (
+            SELECT DISTINCT ON (r.id)""" + COLUMNS + """,
+                   a.decision AS my_decision, a.created_at AS my_decided_at
+            """ + FROM + """
+            JOIN approvals a ON a.request_id = r.id
+            WHERE a.approver_id = %s
+            ORDER BY r.id, a.created_at DESC, a.id DESC
+        ) done
+        ORDER BY my_decided_at DESC, id DESC
+        """,
+        (user_id,),
+    ).fetchall()
 
 
 def insert(conn: Connection, applicant_id: int, department_id: int,

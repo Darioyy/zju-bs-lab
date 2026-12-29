@@ -3,6 +3,7 @@
 这里只有纯函数，不碰数据库和 HTTP，可以单独测试。
 user 和 req 都是字典，键名和数据库列名一致；req 还要带上 manager_id
 （申请人所在部门的经理），由 repositories/requests.py 查询时一起取出。
+查看权限还用到 approver_ids（在这张单上审批过的人），没带时按空列表处理。
 """
 
 from datetime import datetime, timezone
@@ -122,6 +123,10 @@ def can_view(user: dict, req: dict) -> bool:
     if req["status"] == "draft":
         return False
     if user["role"] == "admin" or user["id"] == req["manager_id"]:
+        return True
+    # 审批过这张单的人，后来不再是审批人（换了经理、调了岗）也能看，
+    # 否则「已处理」列表里的单子点进去是 403
+    if user["id"] in req.get("approver_ids", ()):
         return True
     return req["type"] == "expense" and user["role"] == "finance"
 

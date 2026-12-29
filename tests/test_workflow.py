@@ -175,6 +175,19 @@ def test_finance_sees_expense_but_not_leave():
     assert not can_view(FINANCE, make_request(type="leave", total_steps=1))
 
 
+def test_former_approver_can_view():
+    # 张伟审过第 1 级以后，部门经理换成了别人
+    req = make_request(manager_id=6, current_step=2, approver_ids=[2])
+    assert can_view(MANAGER, req)
+    assert not can_view(MANAGER, make_request(manager_id=6, current_step=2))
+
+
+def test_former_approver_cannot_view_draft():
+    # 驳回以后申请人改回草稿，草稿仍然只有申请人能看
+    req = make_request(status="draft", current_step=None, approver_ids=[2])
+    assert not can_view(MANAGER, req)
+
+
 # 详情页按钮 ------------------------------------------------------------
 
 def test_actions_for_applicant():

@@ -10,16 +10,20 @@
   <header id="nav"></header>
   <main>
     <div id="message"></div>
-    <h1>待我审批</h1>
+    <div class="toolbar">
+      <h1>待我审批</h1>
+      <div class="tabs">
+        <button type="button" data-tab="todo" aria-pressed="true">待处理</button>
+        <button type="button" data-tab="done" aria-pressed="false">已处理</button>
+      </div>
+    </div>
     <div class="table-wrap">
       <table>
-        <thead>
-          <tr><th>编号</th><th>类型</th><th>标题</th><th>申请人</th><th>进度</th><th>提交时间</th></tr>
-        </thead>
+        <thead><tr></tr></thead>
         <tbody></tbody>
       </table>
     </div>
-    <div id="empty" class="empty" hidden>没有待审批的单据</div>
+    <div id="empty" class="empty" hidden></div>
   </main>
   <script src="js/common.js"></script>
   <script src="js/todo.js"></script>

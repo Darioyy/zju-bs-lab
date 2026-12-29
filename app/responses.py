@@ -91,6 +91,13 @@ class RequestSummary(BaseModel):
     finished_at: datetime | None
 
 
+class DoneSummary(RequestSummary):
+    """我审批过的一张单据，带上我最后一次审批的结论和时间。"""
+
+    my_decision: Literal["approve", "reject"]
+    my_decided_at: datetime
+
+
 class LeaveOut(BaseModel):
     kind: Literal["annual", "sick", "personal"]
     start_date: date

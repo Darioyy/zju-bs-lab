@@ -201,6 +201,53 @@ def test_todo_count(client):
     assert client().get("/api/requests/todo/count").status_code == 401
 
 
+def done_ids(c):
+    r = c.get("/api/requests/done")
+    assert r.status_code == 200, r.text
+    return [row["id"] for row in r.json()]
+
+
+def test_done_list(client):
+    zhangwei = client("zhangwei")
+    assert done_ids(zhangwei) == [2]  # 演示数据里张伟审过 2 号的第 1 级
+    assert act(zhangwei, 1, "approve").status_code == 200
+    rows = zhangwei.get("/api/requests/done").json()
+    assert [r["id"] for r in rows] == [1, 2]  # 刚审的排在前面
+    assert rows[0]["my_decision"] == "approve"
+    assert rows[0]["status"] == "approved"
+    assert rows[1]["status"] == "pending"  # 2 号还在等财务
+    assert "client_key" not in rows[0]
+
+
+def test_done_list_reject_and_empty(client):
+    rows = client("lina").get("/api/requests/done").json()
+    assert [(r["id"], r["my_decision"]) for r in rows] == [(3, "reject"), (4, "approve")]
+    assert done_ids(client("liuyang")) == []
+
+
+def test_done_list_keeps_last_decision(client):
+    chenjie, zhangwei = client("chenjie"), client("zhangwei")
+    request_id = new(chenjie, EXPENSE)
+    assert act(chenjie, request_id, "submit").status_code == 200
+    assert act(zhangwei, request_id, "reject", comment="附上发票").status_code == 200
+    assert act(chenjie, request_id, "reopen").status_code == 200
+    assert act(chenjie, request_id, "submit").status_code == 200
+    assert act(zhangwei, request_id, "approve").status_code == 200
+
+    rows = [r for r in zhangwei.get("/api/requests/done").json() if r["id"] == request_id]
+    assert len(rows) == 1  # 审过两次，只占一行
+    assert rows[0]["my_decision"] == "approve"
+
+
+def test_former_approver_can_still_view(client):
+    # 张伟审过 2 号的第 1 级；技术部经理换成陈杰以后，张伟不再是审批人，仍然能打开 2 号
+    zhangwei = client("zhangwei")
+    r = client("admin").put("/api/admin/departments/1", json={"name": "技术部", "manager_id": 5})
+    assert r.status_code == 204
+    assert zhangwei.get("/api/requests/2").status_code == 200
+    assert zhangwei.get("/api/requests/1").status_code == 403  # 1 号他没审过
+
+
 def test_steps_in_detail(client):
     chenjie = client("chenjie")
     two_steps = [{"step": 1, "approver": "manager", "approver_name": "张伟"},

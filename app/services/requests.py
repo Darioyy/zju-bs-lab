@@ -34,6 +34,10 @@ def count_todo(conn: Connection, user: dict) -> int:
     return repo.count_todo(conn, user)
 
 
+def list_done(conn: Connection, user: dict) -> list[dict]:
+    return repo.list_done(conn, user["id"])
+
+
 def get_detail(conn: Connection, user: dict, request_id: int) -> dict:
     req = _load(conn, user, request_id)
     if req["type"] == "leave":

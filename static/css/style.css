@@ -71,6 +71,21 @@ tbody tr.link { cursor: pointer; }
 tbody tr.link:hover { background: #f0f6ff; }
 .empty { padding: 32px; text-align: center; color: var(--muted); }
 
+/* 待我审批页的「待处理 / 已处理」切换 */
+.tabs { display: inline-flex; }
+.tabs button { border-radius: 0; }
+.tabs button:first-child { border-radius: 6px 0 0 6px; }
+.tabs button + button { margin-left: -1px; border-radius: 0 6px 6px 0; }
+.tabs button[aria-pressed="true"] {
+  position: relative;
+  border-color: var(--primary);
+  background: #ddf4ff;
+  color: var(--primary);
+  font-weight: 600;
+}
+.decision.approve { color: var(--ok); }
+.decision.reject { color: var(--danger); }
+
 /* 状态标签 */
 .badge { display: inline-block; padding: 0 8px; border-radius: 10px; font-size: 12px; line-height: 20px; white-space: nowrap; }
 .badge.draft { background: #eaeef2; color: var(--muted); }

@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
 from ..deps import Conn, CurrentUser
-from ..responses import CountOut, IdOut, RequestDetail, RequestSummary, error_docs
+from ..responses import CountOut, DoneSummary, IdOut, RequestDetail, RequestSummary, error_docs
 from ..schemas import DecisionIn, RequestCreate, RequestEdit, VersionIn
 from ..services import requests as service
 
@@ -24,6 +24,12 @@ def list_todo(conn: Conn, user: CurrentUser):
 def count_todo(conn: Conn, user: CurrentUser):
     """待我审批的数量，导航栏用。"""
     return {"count": service.count_todo(conn, user)}
+
+
+@router.get("/done", response_model=list[DoneSummary])
+def list_done(conn: Conn, user: CurrentUser):
+    """我审批过的单子，每张一行，最近审批的排在前面。"""
+    return service.list_done(conn, user)
 
 
 @router.post("", status_code=201, response_model=IdOut, responses=error_docs(403, 422))
