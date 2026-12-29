@@ -4,6 +4,7 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.openapi.docs import get_swagger_ui_html
 from fastapi.staticfiles import StaticFiles
 
 from . import handlers, headers
@@ -28,9 +29,25 @@ async def lifespan(app: FastAPI):
     pool.close()
 
 
-app = FastAPI(title="企业审批系统", description=DESCRIPTION, lifespan=lifespan)
+# 默认的 /docs 从 CDN 加载 Swagger UI，/redoc 也是。服务器在国内，CDN 时常打不开，
+# 所以关掉这两个，下面自己挂一个 /docs，用 static/vendor 里的文件
+app = FastAPI(title="企业审批系统", description=DESCRIPTION, lifespan=lifespan,
+              docs_url=None, redoc_url=None)
 handlers.install(app)
 headers.install(app)
+
+
+@app.get("/docs", include_in_schema=False)
+def docs():
+    """接口文档：每个接口的参数、响应结构和可能的错误码，可以直接在页面上试。"""
+    return get_swagger_ui_html(
+        openapi_url=app.openapi_url,
+        title=app.title + " - 接口文档",
+        swagger_js_url="/vendor/swagger-ui/swagger-ui-bundle.js",
+        swagger_css_url="/vendor/swagger-ui/swagger-ui.css",
+        swagger_favicon_url="/vendor/swagger-ui/favicon-32x32.png",
+    )
+
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(requests.router, prefix="/api")

@@ -13,13 +13,13 @@
 - X-Content-Type-Options: nosniff：浏览器严格按 Content-Type 处理，不自己猜文件类型。
 - Referrer-Policy: same-origin：跳到别的网站时不带本站的地址。
 
-/docs 用的 Swagger UI 从 CDN 加载脚本，页面里还有内联脚本，严格的 CSP 会把它挡掉，
-所以接口文档的几个路径不加 CSP。
+/docs 的页面里有一段内联脚本（启动 Swagger UI），严格的 CSP 会把它挡掉，
+所以接口文档的两个路径不加 CSP。Swagger UI 的 js、css 放在本站 static/vendor 下，见 main.py。
 """
 
 from fastapi import FastAPI, Request
 
-DOCS_PATHS = ("/docs", "/redoc", "/openapi.json")
+DOCS_PATHS = ("/docs", "/openapi.json")
 
 CSP = "; ".join([
     "default-src 'self'",
