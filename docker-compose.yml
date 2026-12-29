@@ -30,6 +30,13 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    healthcheck:
+      # 镜像里没有 curl，用 Python 自带的 urllib；返回 503 时 urlopen 抛异常，退出码非 0
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
 
 volumes:
   pgdata:
