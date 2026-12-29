@@ -187,14 +187,55 @@ docker compose -f deploy/docker-compose.yml down -v    # 停止并删掉数据�
 
 课件要求的运行证据：启动步骤、配置说明、数据库初始化和健康检查结果。启动步骤见第 2.1 节，配置见第 2.2 节，数据库初始化由 `db/schema.sql` 和 `db/seed.sql` 完成（第一次启动时自动执行，之后用 2.3 重置）。
 
-在服务器上的检查结果（部署完成后记录）：
+在服务器上的检查结果（2026-12-29 部署后记录）：
 
 ```text
-（待部署后补上 docker compose ps 和 curl -i http://127.0.0.1/api/health 的输出）
+$ docker compose -f deploy/docker-compose.yml ps
+NAME               IMAGE               COMMAND                  SERVICE   CREATED          STATUS                    PORTS
+approval-app-1     approval-app        "uvicorn app.main:ap…"   app       46 seconds ago   Up 40 seconds (healthy)   8000/tcp
+approval-db-1      postgres:16         "docker-entrypoint.s…"   db        46 seconds ago   Up 46 seconds (healthy)   5432/tcp
+approval-nginx-1   nginx:1.27-alpine   "/docker-entrypoint.…"   nginx     46 seconds ago   Up 34 seconds (healthy)   0.0.0.0:80->80/tcp, [::]:80->80/tcp
+
+$ curl -i http://127.0.0.1/api/health
+HTTP/1.1 200 OK
+Server: nginx/1.27.5
+Date: Tue, 29 Dec 2026 08:53:39 GMT
+Content-Type: application/json
+Content-Length: 15
+Connection: keep-alive
+cache-control: no-store
+x-content-type-options: nosniff
+referrer-policy: same-origin
+content-security-policy: default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+x-frame-options: DENY
+
+{"status":"ok"}
+```
+
+三个服务都是 `healthy`；只有 nginx 映射了宿主机端口（80），app 的 8000 和 db 的 5432 只在 Docker 内部网络里。
+
+手动执行一次重置脚本：
+
+```text
+$ sh ~/zju-bs-lab/deploy/reset-demo.sh
+2026-12-29 16:55:25 演示数据已重置
 ```
 
 从外网访问：
 
 ```text
-（待部署后补上 curl -i http://<服务器公网 IP>/api/health 的输出）
+$ curl -i http://122.51.47.239/api/health
+HTTP/1.1 200 OK
+Server: nginx/1.27.5
+Date: Tue, 29 Dec 2026 09:06:01 GMT
+Content-Type: application/json
+Content-Length: 15
+Connection: keep-alive
+cache-control: no-store
+x-content-type-options: nosniff
+referrer-policy: same-origin
+content-security-policy: default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+x-frame-options: DENY
+
+{"status":"ok"}
 ```
