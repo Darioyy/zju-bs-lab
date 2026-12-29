@@ -63,15 +63,34 @@ function el(tag, attrs = {}, ...children) {
   return node;
 }
 
+// 页面顶部的提示条（#message 带 role="status"，读屏软件会念出来）。
+// 成功的提示 3 秒后自动消失；出错的一直留着，等下一次操作再清掉
+let messageTimer = null;
+
 function showMessage(text, kind = 'error') {
   const box = document.getElementById('message');
+  clearTimeout(messageTimer);
   box.textContent = text;
   box.className = kind;
+  if (kind === 'ok') messageTimer = setTimeout(hideMessage, 3000);
   window.scrollTo(0, 0);
 }
 
 function hideMessage() {
+  clearTimeout(messageTimer);
   document.getElementById('message').className = '';
+}
+
+// 操作成功后要跳到别的页面时，提示放进 sessionStorage，下一页的 initPage 取出来显示
+function flash(text) {
+  sessionStorage.setItem('flash', text);
+}
+
+function showFlash() {
+  const text = sessionStorage.getItem('flash');
+  if (!text) return;
+  sessionStorage.removeItem('flash');
+  showMessage(text, 'ok');
 }
 
 function showError(err) {
@@ -79,16 +98,45 @@ function showError(err) {
   showMessage(err.message || String(err));
 }
 
-// 表单里每个输入框下面有 <div class="error-text" data-error="字段名">
+// 表单里每个输入框下面有 <div class="error-text" data-error="字段名">。
+// 出错的输入框标红，并加上 aria-invalid 和 aria-describedby，读屏软件念到输入框时会连同原因一起念
 function showFieldErrors(form, fields) {
   for (const box of form.querySelectorAll('[data-error]')) box.textContent = '';
-  for (const input of form.querySelectorAll('.invalid')) input.classList.remove('invalid');
+  for (const input of form.querySelectorAll('.invalid')) {
+    input.classList.remove('invalid');
+    input.removeAttribute('aria-invalid');
+    input.removeAttribute('aria-describedby');
+  }
   for (const [name, msg] of Object.entries(fields)) {
     const box = form.querySelector(`[data-error="${name}"]`);
-    if (box) box.textContent = msg;
+    if (box) {
+      box.textContent = msg;
+      if (!box.id) box.id = `${form.id}-${name.replace('.', '-')}-error`;
+    }
     const input = form.elements[name];
-    if (input) input.classList.add('invalid');
+    if (input && input.classList) {
+      input.classList.add('invalid');
+      input.setAttribute('aria-invalid', 'true');
+      if (box) input.setAttribute('aria-describedby', box.id);
+    }
   }
+}
+
+// 列表的一行。标题是真正的链接：Tab 键能走到，回车打开；用鼠标点这一行的任何地方也能打开。
+// cells 里的每一项是单元格的内容，已经是 <td> 的原样放进去。href 为 null 时这一行不能点
+function linkRow(href, cells, attrs = {}) {
+  const tds = cells.map((c) => (c instanceof HTMLTableCellElement ? c : el('td', {}, c)));
+  if (!href) return el('tr', attrs, tds);
+  return el('tr', {
+    ...attrs,
+    class: ((attrs.class || '') + ' link').trim(),
+    onclick: (e) => { if (!e.target.closest('a, button')) location.href = href; },
+  }, tds);
+}
+
+// 放标题的单元格：窄屏时别的列不折行，只有标题折行
+function titleCell(text, href) {
+  return el('td', { class: 'title' }, href ? el('a', { href }, text) : text);
 }
 
 function statusBadge(status) {
@@ -158,5 +206,6 @@ async function initPage() {
   ].filter(Boolean));
   // 待我审批页自己会取列表，用列表的长度就行，不用再请求一次
   if (here !== 'todo.html') loadTodoCount();
+  showFlash();
   return user;
 }

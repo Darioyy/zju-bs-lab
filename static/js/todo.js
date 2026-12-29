@@ -23,17 +23,16 @@ function doneCells(r) {
 }
 
 function row(r) {
-  // 驳回后申请人改回草稿时，草稿只有申请人能看，这一行不能点
-  const open = r.status !== 'draft';
+  // 驳回后申请人改回草稿时，草稿只有申请人能看，这一行不放链接
+  const href = r.status === 'draft' ? null : 'detail.html?id=' + r.id;
   const cells = [
     '#' + r.id,
     TEXT.type[r.type],
-    r.title,
+    titleCell(r.title, href),
     `${r.applicant_name}（${r.department_name}）`,
     ...(tab === 'todo' ? todoCells(r) : doneCells(r)),
   ];
-  return el('tr', open ? { class: 'link', onclick: () => { location.href = 'detail.html?id=' + r.id; } } : {},
-    cells.map((c) => el('td', {}, c)));
+  return linkRow(href, cells);
 }
 
 async function load() {
@@ -45,6 +44,7 @@ async function load() {
   const empty = document.getElementById('empty');
   empty.textContent = EMPTY[tab];
   empty.hidden = rows.length > 0;
+  document.querySelector('.table-wrap').hidden = rows.length === 0;
   // 待处理的列表长度就是导航栏上的数字；在已处理这一栏时单独取一次
   if (tab === 'todo') setTodoCount(rows.length);
   else loadTodoCount();

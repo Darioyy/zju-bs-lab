@@ -20,6 +20,22 @@ body {
 a { color: var(--primary); text-decoration: none; }
 a:hover { text-decoration: underline; }
 
+/* 用 Tab 键走到链接和按钮时，显示清楚的焦点框；鼠标点击不显示 */
+a:focus-visible, button:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+
+/* 只给读屏软件看的文字，屏幕上不显示 */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+
 /* 顶部导航。窄屏放不下时折成两行 */
 #nav {
   display: flex;
@@ -66,10 +82,17 @@ h2 { font-size: 16px; margin: 24px 0 8px; }
 table { width: 100%; border-collapse: collapse; background: #fff; }
 th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
 th { color: var(--muted); font-weight: 500; background: var(--bg); white-space: nowrap; }
-@media (max-width: 600px) { th, td { padding: 8px 6px; } }
+/* 窄屏时只有标题折行，其他列保持一行，放不下就在框里横向滚动 */
+@media (max-width: 600px) {
+  th, td { padding: 8px 6px; white-space: nowrap; }
+  td.title { white-space: normal; min-width: 8em; }
+}
 tbody tr.link { cursor: pointer; }
 tbody tr.link:hover { background: #f0f6ff; }
+td.title a { color: inherit; }
+tbody tr.link:hover td.title a { color: var(--primary); }
 .empty { padding: 32px; text-align: center; color: var(--muted); }
+.empty p { margin: 0 0 12px; }
 
 /* 待我审批页的「待处理 / 已处理」切换 */
 .tabs { display: inline-flex; }
@@ -128,6 +151,17 @@ button {
 button:hover { background: var(--bg); }
 button:disabled { opacity: .5; cursor: not-allowed; }
 button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
+/* 长得像按钮的链接，例如空状态里的「新建申请」 */
+a.button {
+  display: inline-block;
+  padding: 6px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  color: var(--text);
+}
+a.button:hover { text-decoration: none; background: var(--bg); }
+a.button.primary { background: var(--primary); border-color: var(--primary); color: #fff; }
 button.danger { color: var(--danger); }
 button.link { border: none; background: none; padding: 0; color: var(--primary); }
 button.link.danger { color: var(--danger); }
@@ -141,21 +175,70 @@ dl.info dd { margin: 0; white-space: pre-wrap; }
 .toolbar h1, .toolbar h2 { margin: 0; flex: 1; }
 .toolbar select { width: auto; }
 
-/* 详情页的审批流程条：审完的打勾，当前这一级高亮，驳回的标红 */
-.flow { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin-bottom: 16px; }
-.flow .step {
-  padding: 0 10px;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  line-height: 24px;
-  background: #fff;
-  color: var(--muted);
+/* 详情页的审批流程条：圆点加连线。审完是绿色对勾，当前这一级是蓝色实心，
+   驳回是红色叉，还没轮到的是灰色空心；圆点下面写这一级的名称和审批人 */
+.flow { display: flex; margin: 0 0 16px; padding: 16px 8px 12px; list-style: none; }
+.flow li {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  min-width: 0;
+  text-align: center;
 }
-.flow .step.done { color: var(--ok); }
-.flow .step.current { border-color: var(--primary); background: #ddf4ff; color: var(--primary); font-weight: 600; }
-.flow .step.rejected { border-color: var(--danger); background: #ffebe9; color: var(--danger); }
-.flow .arrow { color: var(--muted); }
-.flow .note { color: var(--muted); }
+/* 连线画在后一个节点上，从上一个圆点的中心连到自己的中心 */
+.flow li + li::before {
+  content: "";
+  position: absolute;
+  top: 11px;
+  right: 50%;
+  width: 100%;
+  height: 2px;
+  background: var(--line);
+}
+.flow li.done + li::before { background: var(--ok); }
+.flow .dot {
+  position: relative;
+  z-index: 1; /* 盖在连线上面：后一段连线在 DOM 里更靠后，不设会画在圆点上 */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  border: 2px solid var(--line);
+  border-radius: 50%;
+  background: #fff;
+}
+.flow li.done .dot { border-color: var(--ok); background: var(--ok); }
+/* 对勾：只留右边和下边框的小矩形转 45 度 */
+.flow li.done .dot::after {
+  content: "";
+  width: 5px;
+  height: 10px;
+  margin-top: -2px;
+  border: solid #fff;
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+/* 叉：两条白线交叉 */
+.flow li.rejected .dot::before,
+.flow li.rejected .dot::after {
+  content: "";
+  position: absolute;
+  width: 12px;
+  height: 2px;
+  background: #fff;
+  transform: rotate(45deg);
+}
+.flow li.rejected .dot::after { transform: rotate(-45deg); }
+.flow li.current .dot { border-color: var(--primary); background: var(--primary); box-shadow: 0 0 0 4px #ddf4ff; }
+.flow li.rejected .dot { border-color: var(--danger); background: var(--danger); }
+.flow .name { margin-top: 6px; font-weight: 600; }
+.flow li.todo .name { color: var(--muted); font-weight: normal; }
+.flow li.current .name { color: var(--primary); }
+.flow li.rejected .name { color: var(--danger); }
+.flow .who { max-width: 100%; color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
 
 /* 管理页 */
 section + section { margin-top: 32px; }
@@ -166,6 +249,10 @@ td.ops { white-space: nowrap; }
 td.ops button + button { margin-left: 12px; }
 
 /* 登录页 */
-.login { max-width: 360px; margin: 120px auto; }
-.login h1 { text-align: center; }
+.login { max-width: 360px; margin: 96px auto; }
+.login h1 { text-align: center; margin-bottom: 4px; }
+.login .subtitle { margin: 0 0 4px; text-align: center; color: var(--muted); }
+.login .demo { margin: 0 0 8px; text-align: center; color: var(--muted); font-size: 12px; }
+.login .card { margin-top: 12px; }
+@media (max-width: 600px) { .login { margin: 48px auto; } }
 .login button { width: 100%; margin-top: 8px; }

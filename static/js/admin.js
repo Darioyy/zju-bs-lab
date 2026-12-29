@@ -59,6 +59,8 @@ function renderDepartments() {
       el('td', {}, d.name),
       el('td', {}, d.manager_name || '-'),
       el('td', {}, d.member_count),
+      el('td', { class: 'ops' },
+        el('button', { class: 'link', onclick: (e) => { e.stopPropagation(); editDept(d); } }, '修改')),
     )));
 }
 
@@ -113,7 +115,7 @@ function renderUsers() {
         el('button', { class: 'link', onclick: (e) => { e.stopPropagation(); editUser(u); } }, '修改'),
         u.id !== me.id && el('button', {
           class: u.is_active ? 'link danger' : 'link',
-          onclick: (e) => { e.stopPropagation(); toggleActive(u); },
+          onclick: (e) => { e.stopPropagation(); toggleActive(u, e.currentTarget); },
         }, u.is_active ? '停用' : '启用')),
     )));
 }
@@ -188,15 +190,17 @@ function resetPassword() {
   send(passwordForm, 'POST', `/admin/users/${editingUser.id}/password`, { password }, '密码已重置');
 }
 
-async function toggleActive(u) {
+async function toggleActive(u, button) {
   const action = u.is_active ? 'deactivate' : 'activate';
   if (u.is_active && !confirm(`确定停用 ${u.display_name}？停用后不能登录，已登录的也会退出。`)) return;
   hideMessage();
+  button.disabled = true; // 请求回来之前不能再点；成功后整张表重画，失败时恢复
   try {
     await api('POST', `/admin/users/${u.id}/${action}`);
     await done(u.is_active ? `已停用 ${u.display_name}` : `已启用 ${u.display_name}`);
   } catch (err) {
     showError(err);
+    button.disabled = false;
   }
 }
 

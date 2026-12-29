@@ -9,7 +9,7 @@
 <body>
   <header id="nav"></header>
   <main>
-    <div id="message"></div>
+    <div id="message" role="status" aria-live="polite"></div>
     <h1 id="page-title">新建申请</h1>
     <form id="request-form" class="card" novalidate>
       <div class="row">
@@ -30,32 +30,32 @@
       <fieldset id="leave-fields" class="plain">
         <div class="row">
           <div class="field">
-            <label>请假类型</label>
-            <select name="leave.kind">
+            <label for="leave-kind">请假类型</label>
+            <select id="leave-kind" name="leave.kind">
               <option value="annual">年假</option>
               <option value="sick">病假</option>
               <option value="personal">事假</option>
             </select>
           </div>
           <div class="field">
-            <label>开始日期</label>
-            <input type="date" name="leave.start_date">
+            <label for="leave-start_date">开始日期</label>
+            <input id="leave-start_date" type="date" name="leave.start_date">
             <div class="error-text" data-error="leave.start_date"></div>
           </div>
           <div class="field">
-            <label>结束日期</label>
-            <input type="date" name="leave.end_date">
+            <label for="leave-end_date">结束日期</label>
+            <input id="leave-end_date" type="date" name="leave.end_date">
             <div class="error-text" data-error="leave.end_date"></div>
           </div>
           <div class="field">
-            <label>天数</label>
-            <input name="leave.days" inputmode="decimal" placeholder="可以是 0.5 的倍数">
+            <label for="leave-days">天数</label>
+            <input id="leave-days" name="leave.days" inputmode="decimal" placeholder="可以是 0.5 的倍数">
             <div class="error-text" data-error="leave.days"></div>
           </div>
         </div>
         <div class="field">
-          <label>事由</label>
-          <textarea name="leave.reason" maxlength="500"></textarea>
+          <label for="leave-reason">事由</label>
+          <textarea id="leave-reason" name="leave.reason" maxlength="500"></textarea>
           <div class="error-text" data-error="leave.reason"></div>
         </div>
       </fieldset>
@@ -63,8 +63,8 @@
       <fieldset id="expense-fields" class="plain" hidden>
         <div class="row">
           <div class="field">
-            <label>报销类别</label>
-            <select name="expense.category">
+            <label for="expense-category">报销类别</label>
+            <select id="expense-category" name="expense.category">
               <option value="travel">差旅</option>
               <option value="office">办公用品</option>
               <option value="meal">招待</option>
@@ -72,14 +72,14 @@
             </select>
           </div>
           <div class="field">
-            <label>金额（元）</label>
-            <input name="expense.amount" inputmode="decimal">
+            <label for="expense-amount">金额（元）</label>
+            <input id="expense-amount" name="expense.amount" inputmode="decimal">
             <div class="error-text" data-error="expense.amount"></div>
           </div>
         </div>
         <div class="field">
-          <label>事由</label>
-          <textarea name="expense.reason" maxlength="500"></textarea>
+          <label for="expense-reason">事由</label>
+          <textarea id="expense-reason" name="expense.reason" maxlength="500"></textarea>
           <div class="error-text" data-error="expense.reason"></div>
         </div>
       </fieldset>

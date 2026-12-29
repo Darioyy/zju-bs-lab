@@ -33,31 +33,37 @@ function approverText(s) {
   return s.approver_name ? `${APPROVER[s.approver]} ${s.approver_name}` : APPROVER[s.approver];
 }
 
+// 流程条上的一个节点：圆点、名称，下面一行写谁。
+// state 是 done（绿色对勾）、current（蓝色实心）、rejected（红色叉）或 todo（灰色空心），
+// 对勾和叉由 CSS 画。圆点读屏软件不念，改念 STATE_TEXT 里的文字
+const STATE_TEXT = { done: '已完成', current: '进行中', rejected: '已驳回', todo: '未开始' };
+
+function flowNode(state, name, who) {
+  return el('li', { class: state },
+    el('span', { class: 'dot', 'aria-hidden': 'true' }),
+    el('span', { class: 'name' }, name, el('span', { class: 'sr-only' }, `，${STATE_TEXT[state]}`)),
+    el('span', { class: 'who' }, who));
+}
+
 // 流程条：提交 → 第 1 级 → 第 2 级。每一级该谁审由后端按 workflow.py 算好放在 steps 里，
 // 这里只根据状态和这一轮的审批记录标出哪一级审完了、停在哪一级
 function flowBar(r) {
   // 只看当前这一轮。之前被驳回的几轮在下面的审批记录里；草稿还没开始这一轮
   const records = r.status === 'draft' ? [] : r.approvals.filter((a) => a.round === r.round);
-  const nodes = [el('span', { class: 'step ' + (r.status === 'draft' ? 'current' : 'done') },
-    '提交', r.status !== 'draft' && ' ✓')];
-  let waiting = null;
+  const nodes = [flowNode(r.status === 'draft' ? 'current' : 'done', '提交', r.applicant_name)];
   for (const s of r.steps) {
     const record = records.find((a) => a.step === s.step);
-    let node;
-    if (record && record.decision === 'approve') {
+    const name = `第 ${s.step} 级`;
+    if (record) {
       // 审过的写实际审批的人，管理员代审时和原定的审批人不一样
-      node = el('span', { class: 'step done' }, record.approver_name, ' ✓');
-    } else if (record) {
-      node = el('span', { class: 'step rejected' }, record.approver_name, ' 驳回');
+      nodes.push(flowNode(record.decision === 'approve' ? 'done' : 'rejected', name, record.approver_name));
     } else if (r.status === 'pending' && s.step === r.current_step) {
-      waiting = approverText(s);
-      node = el('span', { class: 'step current' }, waiting);
+      nodes.push(flowNode('current', name, approverText(s)));
     } else {
-      node = el('span', { class: 'step' }, approverText(s));
+      nodes.push(flowNode('todo', name, approverText(s)));
     }
-    nodes.push(el('span', { class: 'arrow' }, '→'), node);
   }
-  return el('div', { class: 'flow' }, nodes, waiting && el('span', { class: 'note' }, `等${waiting}审批`));
+  return el('ol', { class: 'flow card', 'aria-label': '审批流程' }, nodes);
 }
 
 function historyTable(r) {
@@ -94,7 +100,8 @@ function actionArea(r) {
       el('h2', {}, '审批'),
       el('form', { id: 'decision-form', class: 'card', onsubmit: (e) => e.preventDefault() },
         el('div', { class: 'field' },
-          el('textarea', { name: 'comment', maxlength: 500, placeholder: '审批意见，驳回时必填' }),
+          el('label', { for: 'comment' }, '审批意见'),
+          el('textarea', { id: 'comment', name: 'comment', maxlength: 500, placeholder: '驳回时必填' }),
           el('div', { class: 'error-text', 'data-error': 'comment' })),
         el('div', { class: 'buttons' },
           el('button', { type: 'button', class: 'primary', onclick: () => decide('approve') }, '通过'),
@@ -139,13 +146,23 @@ async function handleError(err) {
   setBusy(false);
 }
 
+// 操作成功后的提示，r 是操作后的单据
+const DONE_TEXT = {
+  submit: () => '已提交，等待审批',
+  withdraw: () => '已撤回',
+  reopen: () => '已改回草稿',
+  approve: (r) => (r.status === 'approved' ? '已通过，审批完成' : `已通过，转到第 ${r.current_step} 级`),
+  reject: () => '已驳回',
+};
+
 async function act(action, extra = {}, confirmText = null) {
   if (confirmText && !confirm(confirmText)) return false;
   setBusy(true);
   hideMessage();
   try {
-    render(await api('POST', `/requests/${requestId}/${action}`, { version: current.version, ...extra }));
-    showMessage('操作成功', 'ok');
+    const r = await api('POST', `/requests/${requestId}/${action}`, { version: current.version, ...extra });
+    render(r);
+    showMessage(DONE_TEXT[action](r), 'ok');
     return true;
   } catch (err) {
     await handleError(err);
@@ -166,7 +183,10 @@ function decide(decision) {
 }
 
 async function reopen() {
-  if (await act('reopen')) location.href = 'form.html?id=' + requestId;
+  if (await act('reopen')) {
+    flash('已改回草稿，修改后重新提交');
+    location.href = 'form.html?id=' + requestId;
+  }
 }
 
 async function removeDraft() {
@@ -174,6 +194,7 @@ async function removeDraft() {
   setBusy(true);
   try {
     await api('DELETE', `/requests/${requestId}?version=${current.version}`);
+    flash(`已删除草稿 #${requestId}`);
     location.href = 'index.html';
   } catch (err) {
     await handleError(err);

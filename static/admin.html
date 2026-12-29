@@ -9,7 +9,7 @@
 <body>
   <header id="nav"></header>
   <main>
-    <div id="message"></div>
+    <div id="message" role="status" aria-live="polite"></div>
 
     <section id="departments" hidden>
       <div class="toolbar">
@@ -38,7 +38,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>编号</th><th>名称</th><th>经理</th><th>在职人数</th></tr>
+            <tr><th>编号</th><th>名称</th><th>经理</th><th>在职人数</th><th><span class="sr-only">操作</span></th></tr>
           </thead>
           <tbody id="dept-rows"></tbody>
         </table>
@@ -101,7 +101,7 @@
       <div class="table-wrap">
         <table>
           <thead>
-            <tr><th>账号</th><th>姓名</th><th>角色</th><th>部门</th><th>状态</th><th></th></tr>
+            <tr><th>账号</th><th>姓名</th><th>角色</th><th>部门</th><th>状态</th><th><span class="sr-only">操作</span></th></tr>
           </thead>
           <tbody id="user-rows"></tbody>
         </table>

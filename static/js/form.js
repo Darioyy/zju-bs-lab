@@ -108,6 +108,7 @@ async function save(andSubmit) {
     if (andSubmit) {
       await api('POST', `/requests/${requestId}/submit`, { version });
     }
+    flash(andSubmit ? '已提交，等待审批' : '草稿已保存');
     location.href = 'detail.html?id=' + requestId;
   } catch (err) {
     if (err.status === 422) showFieldErrors(form, err.fields);
