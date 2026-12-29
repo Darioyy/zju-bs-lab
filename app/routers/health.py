@@ -5,11 +5,13 @@ from fastapi import APIRouter
 from fastapi.responses import JSONResponse
 
 from ..db import pool
+from ..responses import HealthOut
 
 router = APIRouter(tags=["运维"])
 
 
-@router.get("/health")
+@router.get("/health", response_model=HealthOut,
+            responses={503: {"model": HealthOut, "description": "数据库连不上"}})
 def health():
     """数据库能查询就返回 200，否则 503。
 

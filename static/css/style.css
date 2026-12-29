@@ -84,6 +84,9 @@ tbody tr.link:hover { background: #f0f6ff; }
 .field label { display: block; margin-bottom: 4px; color: var(--muted); }
 .row { display: flex; gap: 16px; }
 .row .field { flex: 1; }
+.row .field.wide { flex: 3; }
+/* 只用来分组、不要边框的 fieldset。页面有 CSP，不能写内联 style，样式都放这里 */
+fieldset.plain { border: none; padding: 0; margin: 0; min-width: 0; }
 @media (max-width: 600px) { .row { flex-direction: column; gap: 0; } }
 input, select, textarea {
   width: 100%;

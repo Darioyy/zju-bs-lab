@@ -1,0 +1,155 @@
+"""响应体的格式，也就是接口的输出契约。
+
+路由上写了 response_model，FastAPI 会做两件事：
+1. 按这里的字段过滤返回值，没写的字段（例如 client_key、password_hash）不会发给前端；
+2. 把结构写进 /docs，看接口文档就知道每个接口返回什么。
+
+金额和天数在数据库里是 numeric，这里写成 float：返回的 JSON 里是数字，不是字符串，
+前端拿到直接能算。日期时间按 ISO 8601 输出。
+"""
+
+from datetime import date, datetime
+from typing import Literal
+
+from pydantic import BaseModel
+
+RequestType = Literal["leave", "expense"]
+Status = Literal["draft", "pending", "approved", "rejected", "withdrawn"]
+Role = Literal["staff", "finance", "admin"]
+
+
+# 通用 ------------------------------------------------------------------
+
+class FieldError(BaseModel):
+    loc: list[str | int]  # 出错的位置，例如 ["body", "leave", "end_date"]
+    msg: str
+
+
+class ErrorOut(BaseModel):
+    """所有错误的返回格式：一般错误是一句话；输入错误（422）是字段错误的列表。"""
+
+    detail: str | list[FieldError]
+
+
+def error_docs(*codes: int) -> dict:
+    """路由的 responses 参数用：在 /docs 里列出可能返回的错误码和含义。"""
+    text = {
+        401: "没有登录，或登录已过期",
+        403: "登录了但没有权限",
+        404: "不存在",
+        409: "状态不允许这个操作，或已被别人改过（带上最新的 version 重试）",
+        422: "输入不合法，detail 里逐个列出出错的字段",
+    }
+    return {code: {"model": ErrorOut, "description": text[code]} for code in codes}
+
+
+class IdOut(BaseModel):
+    id: int
+
+
+class CountOut(BaseModel):
+    count: int
+
+
+class HealthOut(BaseModel):
+    status: Literal["ok", "db_unavailable"]
+
+
+# 登录 ------------------------------------------------------------------
+
+class UserOut(BaseModel):
+    """当前登录的用户。"""
+
+    id: int
+    username: str
+    display_name: str
+    role: Role
+    department_id: int | None
+
+
+# 申请单 ----------------------------------------------------------------
+
+class RequestSummary(BaseModel):
+    """列表里的一张单据。"""
+
+    id: int
+    type: RequestType
+    title: str
+    status: Status
+    applicant_id: int
+    applicant_name: str
+    department_id: int
+    department_name: str
+    manager_id: int | None    # 申请人所在部门的经理，第 1 级审批人
+    round: int                # 第几次提交
+    total_steps: int | None   # 一共几级，提交时确定
+    current_step: int | None  # 审批中时等第几级
+    version: int              # 修改类操作要带上，单据被别人改过时返回 409
+    created_at: datetime
+    updated_at: datetime
+    submitted_at: datetime | None
+    finished_at: datetime | None
+
+
+class LeaveOut(BaseModel):
+    kind: Literal["annual", "sick", "personal"]
+    start_date: date
+    end_date: date
+    days: float
+    reason: str
+
+
+class ExpenseOut(BaseModel):
+    category: Literal["travel", "office", "meal", "other"]
+    amount: float
+    reason: str
+
+
+class ApprovalOut(BaseModel):
+    """一条审批记录。"""
+
+    round: int
+    step: int
+    decision: Literal["approve", "reject"]
+    comment: str
+    created_at: datetime
+    approver_name: str
+    approver_role: Role
+
+
+class StepOut(BaseModel):
+    """流程条上的一级：本来该谁审。"""
+
+    step: int
+    approver: Literal["manager", "finance", "admin"]
+    approver_name: str | None  # 部门经理带姓名；财务和管理员可能不止一个人，不带
+
+
+Action = Literal["edit", "delete", "submit", "withdraw", "reopen", "approve", "reject"]
+
+
+class RequestDetail(RequestSummary):
+    """单据详情。leave 和 expense 按类型只有一个不是 null。"""
+
+    leave: LeaveOut | None = None
+    expense: ExpenseOut | None = None
+    approvals: list[ApprovalOut]  # 所有轮次的审批记录
+    steps: list[StepOut]
+    actions: list[Action]         # 当前用户在这张单上能做的操作，页面据此显示按钮
+
+
+# 管理 ------------------------------------------------------------------
+
+class DepartmentOut(BaseModel):
+    id: int
+    name: str
+    manager_id: int | None
+    manager_name: str | None
+    member_count: int  # 在职人数
+
+
+class AdminUserOut(UserOut):
+    is_active: bool
+    created_at: datetime
+    department_name: str | None
+    manages: str | None  # 担任经理的部门名，不是经理为 null
