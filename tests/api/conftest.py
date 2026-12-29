@@ -5,6 +5,8 @@
 连不上数据库时，这个目录下的测试全部跳过，tests/ 下的纯逻辑测试照常运行。
 
 换数据库地址：设环境变量 TEST_DATABASE_URL，库名必须以 _test 结尾。
+设了 REQUIRE_TEST_DB=1（持续集成里这样设）时，连不上数据库算测试失败，不跳过，
+免得数据库没起来、接口测试全被跳过，结果还显示通过。
 """
 
 import os
@@ -45,6 +47,8 @@ def database() -> str:
     try:
         _create_database_if_missing(TEST_DATABASE_URL)
     except psycopg.OperationalError as e:
+        if os.environ.get("REQUIRE_TEST_DB") == "1":
+            pytest.fail(f"连不上测试数据库：{e}")
         pytest.skip(f"连不上测试数据库，跳过接口测试：{e}")
     with psycopg.connect(TEST_DATABASE_URL, autocommit=True) as conn:
         conn.execute(SCHEMA)

@@ -1,0 +1,56 @@
+# 每次推送都跑一遍：
+# - pytest：纯逻辑测试 + 接口测试 + 数据库约束测试，数据库用 PostgreSQL 16 服务容器；
+# - compose：按 README 的方式 docker compose 构建启动，等两个容器都健康后访问健康检查和首页。
+
+name: 测试
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  pytest:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      TEST_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/approval_test
+      REQUIRE_TEST_DB: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+      - run: pip install -r requirements-dev.txt
+      - run: pytest -v
+
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 构建并启动，等到健康
+        run: docker compose up -d --build --wait --wait-timeout 120
+      - name: 健康检查
+        run: curl -fsS http://localhost:8000/api/health
+      - name: 首页能打开
+        run: curl -fsS http://localhost:8000/login.html | grep -q "<title>"
+      - name: 演示账号能登录
+        run: >-
+          curl -fsS -X POST http://localhost:8000/api/login
+          -H "Content-Type: application/json"
+          -d '{"username": "chenjie", "password": "123456"}'
+      - name: 失败时打印日志
+        if: failure()
+        run: docker compose logs

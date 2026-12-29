@@ -80,6 +80,7 @@ python3 -m venv .venv                      # Ubuntu 报缺少 venv 模块时先 
 
 - `tests/` 下是状态机、校验、密码等纯逻辑测试，不需要数据库。
 - `tests/api/` 下是接口测试和数据库约束测试。它们连单独的测试库 `approval_test`（没有会自动建，每个测试前清空并重新导入演示数据，不碰 `approval` 库），先 `docker compose up -d db` 就能跑；连不上数据库时自动跳过。换地址设 `TEST_DATABASE_URL`，库名必须以 `_test` 结尾。
+- 每次推送到 GitHub，Actions 会自动跑全部测试（`.github/workflows/test.yml`），并按上面的 Docker 方式构建启动一次，确认健康检查和登录正常。那里设了 `REQUIRE_TEST_DB=1`，连不上数据库算失败，不会跳过。
 
 演示账号的密码都是 `123456`：
 
@@ -101,6 +102,7 @@ python3 -m venv .venv                      # Ubuntu 报缺少 venv 模块时先 
 | POST | `/login` | 登录 |
 | POST | `/logout` | 退出 |
 | GET | `/me` | 当前用户 |
+| GET | `/health` | 健康检查，不用登录：数据库正常返回 200，否则 503 |
 | GET | `/requests?status=` | 我的申请，按更新时间倒序 |
 | GET | `/requests/todo` | 待我审批 |
 | GET | `/requests/todo/count` | 待我审批的数量，导航栏用 |
