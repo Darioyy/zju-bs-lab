@@ -50,5 +50,5 @@
 
 | 要求 | 实现位置 | 测试 | 视频 |
 |---|---|---|---|
-| 后端主线 Spring Boot，能力可以迁移到其他技术栈 | FastAPI；概念对照表见 [design.md](design.md) 第 8 节 | — | |
+| 后端主线 Spring Boot，能力可以迁移到其他技术栈 | FastAPI；概念对照表见 [design.md](design.md) 第 7 节 | — | |
 | 控制复杂度，优先做通一条完整业务流程 | 两种单据、写死的审批规则，不做自定义流程、附件、通知（[requirements.md](requirements.md) 第 7 节） | `test_leave_flow`、`test_expense_two_steps` | |

@@ -1,6 +1,6 @@
 # 设计说明
 
-需求（做什么、谁能做什么）见 [requirements.md](requirements.md)，这里写怎么做的。
+需求（做什么、谁能做什么）见 [requirements.md](requirements.md)，这里写怎么做的。接口的参数和响应结构见线上的 `/docs`。
 
 ## 1. 架构与分层
 
@@ -261,48 +261,7 @@ erDiagram
 
 `no-cache` 不是「不缓存」，是「用之前必须先验证」；`no-store` 才是完全不存。ETag 和 304 由 Starlette 的 `StaticFiles` 处理，`test_static_file_revalidates_with_etag` 验证第二次请求返回 304 且没有内容。经过 nginx 时，gzip 压缩会把强 ETag 改成弱 ETag（`W/"..."`），Starlette 比较时会去掉 `W/`，304 照样生效。
 
-## 7. 接口一览
-
-都在 `/api` 下，登录状态放在 HttpOnly cookie 里。参数和响应结构以 `/docs` 为准。
-
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| POST | `/login` | 登录 |
-| POST | `/logout` | 退出 |
-| GET | `/me` | 当前用户 |
-| POST | `/me/password` | 改自己的密码 |
-| GET | `/health` | 健康检查，不用登录：数据库正常返回 200，否则 503 |
-| GET | `/requests?status=` | 我的申请，按更新时间倒序 |
-| GET | `/requests/todo` | 待我审批 |
-| GET | `/requests/todo/count` | 待我审批的数量，导航栏用 |
-| GET | `/requests/done` | 我审批过的，每张一行，带我最后一次的结论 |
-| POST | `/requests` | 新建草稿，带 `client_key` 防重复 |
-| GET | `/requests/{id}` | 详情，含每一级由谁审、审批记录和当前用户能做的操作 |
-| PUT | `/requests/{id}` | 修改草稿 |
-| DELETE | `/requests/{id}?version=` | 删除草稿 |
-| POST | `/requests/{id}/submit` | 提交 |
-| POST | `/requests/{id}/withdraw` | 撤回 |
-| POST | `/requests/{id}/reopen` | 被驳回后改回草稿 |
-| POST | `/requests/{id}/approve` | 通过当前一级 |
-| POST | `/requests/{id}/reject` | 驳回，必须写理由 |
-
-管理接口在 `/api/admin` 下，只有管理员能用：
-
-| 方法 | 路径 | 说明 |
-|---|---|---|
-| GET | `/departments` | 部门列表，含经理和在职人数 |
-| POST | `/departments` | 新建部门 |
-| PUT | `/departments/{id}` | 改名、指定经理 |
-| GET | `/users` | 用户列表 |
-| POST | `/users` | 新建用户 |
-| PUT | `/users/{id}` | 改姓名、角色、部门 |
-| POST | `/users/{id}/deactivate` | 停用 |
-| POST | `/users/{id}/activate` | 启用 |
-| POST | `/users/{id}/password` | 重置密码 |
-
-修改类的操作都要带上页面看到的 `version`，单子已经被别人改过时返回 409。
-
-## 8. 技术选型
+## 7. 技术选型
 
 课件第 29 页：后端主线是 Java / Spring Boot，再用 ASP.NET Core 对照；HTTP、数据库、权限、测试和部署能力可以迁移到其他技术栈；控制复杂度，优先做通一条完整业务流程。
 
@@ -330,19 +289,8 @@ erDiagram
 | 配置 | 环境变量（`app/config.py`） | `application.yml` + `@Value` | `appsettings.json` + `IConfiguration` |
 | 测试 | pytest + `TestClient`，连真实 PostgreSQL | JUnit 5 + `@SpringBootTest` + MockMvc | xUnit + `WebApplicationFactory` |
 
-## 9. 测试
+## 8. 测试
 
-共约 150 项（含参数化展开），每次推送由 GitHub Actions 运行：
+约 150 项，每次推送由 GitHub Actions 运行。`tests/` 下是纯逻辑测试（状态机、校验、管理规则、密码哈希），不需要数据库；`tests/api/` 下连真实 PostgreSQL，测完整流程和各类错误码、改密码和登录锁定、管理接口、两个线程同时发请求（`test_concurrency.py`）、绕过后端直接写库会被约束拒绝（`test_constraints.py`）、响应结构和响应头。
 
-| 文件 | 测什么 | 要数据库 |
-|---|---|---|
-| `tests/test_workflow.py` | 状态机、每一级由谁审、谁能看、详情页按钮 | 否 |
-| `tests/test_validation.py`、`test_accounts.py`、`test_security.py` | 跨字段校验、管理规则、密码哈希 | 否 |
-| `tests/api/test_requests_api.py` | 申请单的完整流程，以及 401、403、404、409、422 各类错误 | 是 |
-| `tests/api/test_account_api.py` | 改密码、登录锁定 | 是 |
-| `tests/api/test_admin_api.py` | 管理部门和用户 | 是 |
-| `tests/api/test_concurrency.py` | 两个线程同时发请求 | 是 |
-| `tests/api/test_constraints.py` | 绕过后端直接写库，约束会拒绝 | 是 |
-| `tests/api/test_http.py`、`test_docs.py`、`test_health.py` | 响应结构、缓存头、安全头、接口文档、健康检查 | 是 |
-
-持续集成（`.github/workflows/test.yml`）有三个任务：`pytest` 跑上面全部测试（连不上数据库算失败）；`compose` 按本地方式构建启动并登录；`deploy` 按服务器上的方式（带 nginx）启动，检查端口没有对外开放、重置脚本能用。
+持续集成（`.github/workflows/test.yml`）有三个任务：`pytest` 跑全部测试，连不上数据库算失败；`compose` 按本地方式启动并登录；`deploy` 按服务器上的方式（带 nginx）启动，检查端口没有对外开放、重置脚本能用。

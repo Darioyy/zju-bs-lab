@@ -61,74 +61,25 @@ python3 -m venv .venv                      # Ubuntu 报缺少 venv 模块时先 
 
 ### 2.1 从零开始的步骤
 
-下面的命令在服务器上执行，一条一行。
-
-**第 1 步：开放 80 端口。** 在腾讯云控制台：轻量应用服务器 → 实例 → 防火墙 → 添加规则，应用类型选 HTTP（TCP 80），来源全部 IPv4，策略允许。数据库的 5432 不要加。
-
-**第 2 步：把代码放到服务器上。** 先试直接从 GitHub 拿：
+1. 腾讯云控制台：轻量应用服务器 → 防火墙，添加 HTTP（TCP 80）规则。5432、8000 不开。
+2. 在服务器上执行：
 
 ```bash
-cd ~
-git clone https://github.com/Darioyy/zju-bs-lab.git
+git clone https://github.com/Darioyy/zju-bs-lab.git ~/zju-bs-lab
 cd ~/zju-bs-lab
-```
-
-服务器访问 GitHub 很慢或不通时，在能访问 GitHub 的电脑上打包，再传上去。例如在一台有仓库的 Linux 或 WSL 里：
-
-```bash
-git archive --format=tar.gz -o bs.tar.gz HEAD
-scp bs.tar.gz <服务器>:~/
-```
-
-然后在服务器上解开：
-
-```bash
-mkdir -p ~/zju-bs-lab
-tar -xzf ~/bs.tar.gz -C ~/zju-bs-lab
-cd ~/zju-bs-lab
-```
-
-**第 3 步：建 `deploy/.env`。**
-
-```bash
 cp deploy/.env.example deploy/.env
-openssl rand -hex 16
-nano deploy/.env
-```
-
-把 `openssl` 输出的 32 位十六进制串填到 `POSTGRES_PASSWORD=` 后面，保存退出（`Ctrl+O` 回车，`Ctrl+X`）。其他几项保持模板里的值。然后收紧权限，只有自己能读：
-
-```bash
+sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" deploy/.env
 chmod 600 deploy/.env
-```
-
-**第 4 步：构建并启动。**
-
-```bash
 docker compose -f deploy/docker-compose.yml up -d --build
-```
-
-第一次要拉三个镜像、装 Python 依赖，几分钟。`-d` 是放到后台运行。
-
-**第 5 步：确认三个服务都健康。**
-
-```bash
 docker compose -f deploy/docker-compose.yml ps
 curl -i http://127.0.0.1/api/health
-```
-
-`ps` 里三个服务的 STATUS 都是 `Up ... (healthy)`；`curl` 返回 `HTTP/1.1 200 OK` 和 `{"status":"ok"}`。刚启动时可能是 `(health: starting)`，等十几秒再看。
-
-再在自己电脑的浏览器里打开 `http://<服务器公网 IP>/`，用演示账号登录。
-
-**第 6 步：每天凌晨 4 点重置演示数据。**
-
-```bash
 (crontab -l 2>/dev/null; echo "0 4 * * * sh $HOME/zju-bs-lab/deploy/reset-demo.sh >> $HOME/reset-demo.log 2>&1") | crontab -
-crontab -l
 ```
 
-第一条把一行任务追加到当前用户的 crontab（不会覆盖已有的任务），第二条列出来确认。服务器时区是北京时间。
+- 第 4 行生成随机数据库密码，直接写进 `deploy/.env`，不在屏幕上显示。其他几项用模板里的值。
+- 服务器访问 GitHub 不通时，在别的机器上 `git archive --format=tar.gz -o bs.tar.gz HEAD`，`scp` 上去解到 `~/zju-bs-lab`。
+- `ps` 里三个服务都是 `(healthy)`、`curl` 返回 200 和 `{"status":"ok"}` 就是好了。第一次构建要几分钟。
+- 最后一行加一个定时任务：每天 04:00 恢复演示数据（见 2.3），不覆盖已有的定时任务。
 
 ### 2.2 环境变量
 

@@ -77,7 +77,7 @@ flowchart LR
 | 文档 | 内容 |
 |---|---|
 | [docs/requirements.md](docs/requirements.md) | 需求：角色、状态机、谁能做什么、校验规则、出错时的表现 |
-| [docs/design.md](docs/design.md) | 设计：分层、ER 图、并发控制、安全、HTTP 语义、接口一览、技术选型 |
+| [docs/design.md](docs/design.md) | 设计：分层、ER 图、并发控制、安全、HTTP 语义、技术选型 |
 | [docs/acceptance.md](docs/acceptance.md) | 验收对照：课件每条要求 → 代码位置 → 测试 → 演示视频时间点 |
 | [docs/deployment.md](docs/deployment.md) | 运行与部署：本地、测试、服务器从零部署、环境变量、健康检查结果 |
 | `/docs` | 接口文档（Swagger UI）：每个接口的参数、响应结构和错误码 |
