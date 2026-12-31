@@ -50,8 +50,6 @@ B/S 体系软件设计课程大作业。员工在线提交采购、差旅、报�
 | 权限不足 | 没登录；看别的部门的单子；审批自己的申请；普通员工调管理接口 | 只显示后端给的可做操作（详情接口的 `actions`） | 没登录 401（`app/deps.py`）；能不能看、能不能审由 `app/workflow.py` 的 `can_view`、`can_approve` 判断，返回 403 | 无 | `test_not_logged_in`、`test_other_department_manager_cannot_view`、`test_cannot_approve_own_request`、`test_only_admin` |
 | 重复操作 | 连点保存；同一审批人两个窗口处理同一张单；连续输错密码 | 请求发出后按钮禁用，回来再恢复；新建时带随机 `client_key` | 修改都带版本号，版本对不上返回 409（`app/services/requests.py` 的 `_save_fields`）；同一 `client_key` 只建一张单；输错 5 次返回 429 | 唯一约束：同一人的 `client_key`、同一张单同一轮同一级的审批记录 | `test_two_approvers_at_once_only_one_succeeds`、`test_same_form_submitted_twice_at_once`、`test_double_click_approve`、`test_lock_after_five_failures` |
 
-作业要求对应的代码和测试见 [docs/acceptance.md](docs/acceptance.md)。
-
 ## 快速启动
 
 安装 Docker 和 Compose。仅在隔离的开发机运行，先确认 5432 和 8000 端口空闲、下列项目名尚未使用。只开放本机网页的方式见 [部署说明](docs/deployment.md)。
@@ -84,7 +82,6 @@ flowchart LR
 |---|---|
 | [docs/requirements.md](docs/requirements.md) | 需求：角色、状态机、谁能做什么、校验规则、出错时的表现 |
 | [docs/design.md](docs/design.md) | 设计：分层、ER 图、并发控制、安全、HTTP 语义、技术选型 |
-| [docs/acceptance.md](docs/acceptance.md) | 验收对照：功能范围、实现入口和测试，成片索引单独随交件提供 |
 | [docs/deployment.md](docs/deployment.md) | 运行与部署：隔离启动、测试、环境变量和健康检查 |
 | `/docs` | 接口文档（Swagger UI）：每个接口的参数、响应结构和错误码 |
 
