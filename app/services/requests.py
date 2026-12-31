@@ -11,11 +11,12 @@ from psycopg import Connection
 
 from .. import validation, workflow
 from ..errors import Conflict, Forbidden, Invalid, NotFound
-from ..repositories import approvals, attachments
+from ..repositories import approvals, attachments, purchases
 from ..repositories import requests as repo
 from ..schemas import RequestBody, RequestCreate, RequestEdit
+from . import purchase
 
-DETAIL_NAME = {"leave": "请假", "expense": "报销", "travel": "差旅"}
+DETAIL_NAME = {"leave": "请假", "expense": "报销", "travel": "差旅", "purchase": "采购"}
 
 
 # 查询 ------------------------------------------------------------------
@@ -40,7 +41,8 @@ def list_done(conn: Connection, user: dict) -> list[dict]:
 
 def get_detail(conn: Connection, user: dict, request_id: int) -> dict:
     req = load_visible(conn, user, request_id)
-    getter = {"leave": repo.get_leave, "expense": repo.get_expense, "travel": repo.get_travel}
+    getter = {"leave": repo.get_leave, "expense": repo.get_expense, "travel": repo.get_travel,
+              "purchase": purchases.get}
     req[req["type"]] = getter[req["type"]](conn, request_id)
     req["approvals"] = approvals.list_by_request(conn, request_id)
     req["attachments"] = attachments.list_metadata(conn, request_id)
@@ -110,8 +112,12 @@ def change_status(conn: Connection, user: dict, request_id: int,
                 raise Forbidden("请先确认所属部门")
             request_id = repo.copy_application(conn, req, user["department_id"])
         else:
+            if action == "submit":
+                _lock_department(conn, req)
             _save_fields(conn, req, version, workflow.transition(req, action))
             if action == "submit":
+                if req["type"] == "purchase":
+                    purchase.validate_submission(conn, request_id)
                 _freeze_steps(conn, req)
     return get_detail(conn, user, request_id)
 
@@ -147,7 +153,8 @@ def load_visible(conn: Connection, user: dict, request_id: int) -> dict:
     return req
 
 
-def _freeze_steps(conn: Connection, req: dict) -> None:
+def _lock_department(conn: Connection, req: dict) -> None:
+    """经理是否为申请人影响路径长度，计数和冻结节点前先锁定同一份配置。"""
     row = conn.execute("""
         SELECT d.manager_id, u.department_id FROM departments d, users u
         WHERE d.id = %s AND u.id = %s FOR SHARE
@@ -155,8 +162,13 @@ def _freeze_steps(conn: Connection, req: dict) -> None:
     if row["department_id"] != req["department_id"]:
         raise Conflict("部门已变更，请在新部门重新申请")
     req["manager_id"] = row["manager_id"]
+
+
+def _freeze_steps(conn: Connection, req: dict) -> None:
     rules = {"manager": "申请部门负责人", "executive": "负责人本人申请，转企业负责人",
              "finance": "财务审核"}
+    if req["type"] == "purchase" and req["manager_id"] != req["applicant_id"]:
+        rules["executive"] = "采购终审"
     for i, kind in enumerate(workflow.approvers(req), 1):
         person = repo.resolve_person(conn, kind, req["applicant_id"], req["manager_id"])
         if not person:
@@ -201,5 +213,9 @@ def _check_body(type_: str, data: RequestBody) -> None:
 
 
 def _save_body(conn: Connection, request_id: int, type_: str, data: RequestBody) -> None:
+    if type_ == "purchase":
+        purchase.check_files(conn, request_id, data.purchase.quotes)
+        purchases.save(conn, request_id, data.purchase)
+        return
     saver = {"leave": repo.save_leave, "expense": repo.save_expense, "travel": repo.save_travel}
     saver[type_](conn, request_id, getattr(data, type_))

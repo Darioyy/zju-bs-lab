@@ -28,3 +28,16 @@ def insert(conn: Connection, rid: int, uid: int, name: str, mime: str, content: 
 def delete(conn: Connection, rid: int, fid: int) -> bool:
     return conn.execute("DELETE FROM attachments WHERE request_id = %s AND id = %s",
                         (rid, fid)).rowcount == 1
+
+
+def copy_files(conn: Connection, old: int, new: int) -> dict[int, int]:
+    """逐个取回新编号，避免依赖文件名唯一或序列连续。内容留在数据库内复制。"""
+    ids = {}
+    for row in conn.execute("SELECT id FROM attachments WHERE request_id = %s ORDER BY id", (old,)):
+        copied = conn.execute("""
+            INSERT INTO attachments(request_id, filename, media_type, uploader_id, uploaded_at, content)
+            SELECT %s, filename, media_type, uploader_id, uploaded_at, content
+            FROM attachments WHERE request_id = %s AND id = %s RETURNING id
+        """, (new, old, row["id"])).fetchone()
+        ids[row["id"]] = copied["id"]
+    return ids

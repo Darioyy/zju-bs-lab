@@ -6,7 +6,7 @@ from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
+from pydantic import BaseModel, ConfigDict, Field, HttpUrl, StringConstraints, field_validator
 
 
 class Strict(BaseModel):
@@ -52,6 +52,48 @@ class TravelIn(Strict):
         return value
 
 
+Money = Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+
+
+class PurchaseItem(Strict):
+    name: str = Field(min_length=1, max_length=100)
+    spec: str = Field(min_length=1, max_length=100)
+    quantity: int = Field(strict=True, gt=0, le=999999)
+    unit: str = Field(min_length=1, max_length=20)
+    unit_price: Money
+
+
+class Quote(Strict):
+    supplier: str = Field(min_length=1, max_length=100)
+    quoted_on: date
+    amount: Money
+    basis: str = Field(default="", max_length=500)
+    selected: bool = False
+    online: bool = False
+    url: str = Field(default="", max_length=2048)
+    attachment_id: int | None = Field(default=None, strict=True, gt=0)
+
+    @field_validator("url")
+    @classmethod
+    def purchase_link(cls, value):
+        if value:
+            if not re.match(r"^https?://[^/\s]", value, re.I) or re.search(r"[\s\\]", value):
+                raise ValueError("请填写完整的 HTTP 或 HTTPS 链接")
+            HttpUrl(value)
+        return value
+
+
+class PurchaseIn(Strict):
+    reason: str = Field(min_length=1, max_length=500)
+    arrival_date: date
+    budget: Money
+    notes: str = Field(default="", max_length=500)
+    choice_reason: str = Field(default="", max_length=500)
+    single_reason: str = Field(default="", max_length=500)
+    items: list[PurchaseItem] = Field(min_length=1, max_length=100)
+    quotes: list[Quote] = Field(default_factory=list, max_length=20)
+
+
 class RequestBody(Strict):
     """新建和修改按单据类型填写对应的明细。"""
 
@@ -59,10 +101,11 @@ class RequestBody(Strict):
     leave: LeaveIn | None = None
     expense: ExpenseIn | None = None
     travel: TravelIn | None = None
+    purchase: PurchaseIn | None = None
 
 
 class RequestCreate(RequestBody):
-    type: Literal["leave", "expense", "travel"]
+    type: Literal["leave", "expense", "travel", "purchase"]
     client_key: UUID
 
 

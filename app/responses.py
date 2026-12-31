@@ -13,7 +13,9 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-RequestType = Literal["leave", "expense", "travel"]
+from .schemas import PurchaseIn, PurchaseItem
+
+RequestType = Literal["leave", "expense", "travel", "purchase"]
 Status = Literal["draft", "pending", "approved", "rejected", "withdrawn"]
 Role = Literal["staff", "finance", "admin", "executive"]
 
@@ -127,6 +129,15 @@ class TravelOut(BaseModel):
     budget: Decimal  # 保留精确的两位小数，以字符串输出
 
 
+class PurchaseItemOut(PurchaseItem):
+    subtotal: Decimal
+
+
+class PurchaseOut(PurchaseIn):
+    items: list[PurchaseItemOut]
+    total: Decimal
+
+
 class ApprovalOut(BaseModel):
     """一条审批记录。"""
 
@@ -166,6 +177,7 @@ class RequestDetail(RequestSummary):
     leave: LeaveOut | None = None
     expense: ExpenseOut | None = None
     travel: TravelOut | None = None
+    purchase: PurchaseOut | None = None
     attachments: list[AttachmentOut]
     approvals: list[ApprovalOut]  # 所有轮次的审批记录
     source_request_id: int | None

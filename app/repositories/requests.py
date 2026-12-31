@@ -2,6 +2,8 @@ from uuid import UUID
 
 from psycopg import Connection, sql
 
+from . import attachments, purchases
+
 # 单据加上申请人姓名、部门名和部门经理，权限判断要用 manager_id
 COLUMNS = """
     r.*, u.display_name AS applicant_name,
@@ -62,7 +64,10 @@ def copy_application(conn: Connection, req: dict, department_id: int) -> int:
     if not row:
         return conn.execute("SELECT id FROM requests WHERE source_request_id = %s",
                             (req["id"],)).fetchone()["id"]
-    if req["type"] == "leave":
+    file_ids = attachments.copy_files(conn, req["id"], row["id"])
+    if req["type"] == "purchase":
+        purchases.copy(conn, req["id"], row["id"], file_ids)
+    elif req["type"] == "leave":
         conn.execute("""
             INSERT INTO leave_details(request_id, kind, start_date, end_date, days, reason)
             SELECT %s, kind, start_date, end_date, days, reason FROM leave_details WHERE request_id = %s
@@ -79,11 +84,6 @@ def copy_application(conn: Connection, req: dict, department_id: int) -> int:
             INSERT INTO expense_details(request_id, category, amount, reason)
             SELECT %s, category, amount, reason FROM expense_details WHERE request_id = %s
         """, (row["id"], req["id"]))
-    conn.execute("""
-        INSERT INTO attachments(request_id, filename, media_type, uploader_id, uploaded_at, content)
-        SELECT %s, filename, media_type, uploader_id, uploaded_at, content
-        FROM attachments WHERE request_id = %s ORDER BY id
-    """, (row["id"], req["id"]))
     return row["id"]
 
 

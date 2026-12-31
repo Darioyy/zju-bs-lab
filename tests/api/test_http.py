@@ -19,7 +19,7 @@ def test_list_returns_only_declared_fields(client):
 def test_detail_fields(client):
     r = client("chenjie").get("/api/requests/2").json()
     assert set(r) == LIST_FIELDS | {
-        "leave", "expense", "travel", "attachments", "approvals", "steps", "actions", "source_request_id",
+        "leave", "expense", "travel", "purchase", "attachments", "approvals", "steps", "actions", "source_request_id",
     }
     assert r["attachments"] == [] and r["travel"] is None
     assert r["leave"] is None

@@ -1,9 +1,10 @@
--- 企业审批系统 数据库结构（PostgreSQL 13 及以上）
+-- 企业审批系统 数据库结构（PostgreSQL 16）
 --
 -- 用法：psql -U postgres -d approval -f db/schema.sql
 -- 会先删掉同名的表再重建，表里原有的数据全部丢失，只在开发时用。
 
-DROP TABLE IF EXISTS admin_audit, request_steps, approvals, attachments, travel_details,
+DROP TABLE IF EXISTS purchase_quotes, purchase_items, purchase_details,
+                     admin_audit, request_steps, approvals, attachments, travel_details,
                      expense_details, leave_details, requests, sessions,
                      login_failures, users, departments CASCADE;
 
@@ -94,7 +95,7 @@ CREATE TABLE requests (
 
     status         varchar(10) NOT NULL DEFAULT 'draft',
     round          smallint NOT NULL DEFAULT 0, -- 第几次提交，每次提交加 1
-    total_steps    smallint,                    -- 提交时按类型确定：请假 1，差旅和报销 2
+    total_steps    smallint,                    -- 按提交时实际解析的路径确定
     current_step   smallint,                    -- 审批中时等第几级
     version        integer NOT NULL DEFAULT 1,  -- 每次修改加 1，用来发现并发修改
 
@@ -104,10 +105,10 @@ CREATE TABLE requests (
     finished_at    timestamptz,                 -- 通过、驳回或撤回的时间
 
     UNIQUE (applicant_id, client_key),
-    CHECK (type IN ('leave', 'expense', 'travel')),
+    CHECK (type IN ('leave', 'expense', 'travel', 'purchase')),
     CHECK (char_length(btrim(title)) >= 1),
     CHECK (status IN ('draft', 'pending', 'approved', 'rejected', 'withdrawn')),
-    CHECK (total_steps IN (1, 2)),
+    CHECK (total_steps BETWEEN 1 AND 3),
     -- 审批中必须知道在第几级；NULL 参与比较结果是 NULL，CHECK 会放过，所以要写 IS NOT NULL
     CHECK (status <> 'pending' OR
            (total_steps IS NOT NULL AND current_step IS NOT NULL
@@ -128,9 +129,48 @@ CREATE TABLE attachments (
     uploader_id integer NOT NULL REFERENCES users(id),
     uploaded_at timestamptz NOT NULL DEFAULT now(),
     content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 10485760),
-    size integer GENERATED ALWAYS AS (octet_length(content)) STORED
+    size integer GENERATED ALWAYS AS (octet_length(content)) STORED,
+    UNIQUE (request_id, id)
 );
-CREATE INDEX ON attachments (request_id, id);
+
+CREATE TABLE purchase_details (
+    request_id integer PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+    reason varchar(500) NOT NULL CHECK (length(btrim(reason)) > 0),
+    arrival_date date NOT NULL,
+    budget numeric(12,2) NOT NULL CHECK (budget > 0 AND budget <> 'NaN'),
+    notes varchar(500) NOT NULL,
+    choice_reason varchar(500) NOT NULL,
+    single_reason varchar(500) NOT NULL
+);
+
+CREATE TABLE purchase_items (
+    request_id integer NOT NULL REFERENCES purchase_details(request_id) ON DELETE CASCADE,
+    position smallint NOT NULL CHECK (position > 0),
+    name varchar(100) NOT NULL CHECK (length(btrim(name)) > 0),
+    spec varchar(100) NOT NULL CHECK (length(btrim(spec)) > 0),
+    quantity integer NOT NULL CHECK (quantity BETWEEN 1 AND 999999),
+    unit varchar(20) NOT NULL CHECK (length(btrim(unit)) > 0),
+    unit_price numeric(12,2) NOT NULL CHECK (unit_price > 0 AND unit_price <> 'NaN'),
+    subtotal numeric(18,2) GENERATED ALWAYS AS (quantity * unit_price) STORED,
+    PRIMARY KEY (request_id, position)
+);
+
+CREATE TABLE purchase_quotes (
+    request_id integer NOT NULL REFERENCES purchase_details(request_id) ON DELETE CASCADE,
+    position smallint NOT NULL CHECK (position > 0),
+    supplier varchar(100) NOT NULL CHECK (length(btrim(supplier)) > 0),
+    quoted_on date NOT NULL,
+    amount numeric(12,2) NOT NULL CHECK (amount > 0 AND amount <> 'NaN'),
+    basis varchar(500) NOT NULL,
+    online boolean NOT NULL,
+    url varchar(2048) NOT NULL,
+    selected boolean NOT NULL,
+    attachment_id integer,
+    PRIMARY KEY (request_id, position),
+    -- 草稿移除文件后保留报价，提交前重新核对凭据。
+    FOREIGN KEY (request_id, attachment_id) REFERENCES attachments(request_id, id)
+        ON DELETE SET NULL (attachment_id)
+);
 
 
 CREATE TABLE leave_details (

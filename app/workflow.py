@@ -4,9 +4,6 @@ from datetime import datetime, timezone
 
 from .errors import Conflict
 
-# 提交时按类型确定走几级
-STEPS = {"leave": 1, "expense": 2, "travel": 2}
-
 STATUS_TEXT = {
     "draft": "草稿",
     "pending": "审批中",
@@ -53,7 +50,7 @@ def transition(req: dict, action: str, now: datetime | None = None) -> dict:
         return {
             "status": "pending",
             "round": req["round"] + 1,
-            "total_steps": STEPS[req["type"]],
+            "total_steps": len(approvers(req)),
             "current_step": 1,
             "submitted_at": now,
             "finished_at": None,
@@ -76,7 +73,12 @@ def is_applicant(user: dict, req: dict) -> bool:
 def approvers(req: dict) -> list[str]:
     """草稿的顺序规则。经理本人申请由企业负责人处理。"""
     first = "executive" if req["manager_id"] == req["applicant_id"] else "manager"
-    return [first, "finance"][:STEPS[req["type"]]]
+    path = [first]
+    if req["type"] != "leave":
+        path.append("finance")
+    if req["type"] == "purchase" and first != "executive":
+        path.append("executive")
+    return path
 
 
 def can_approve(user: dict, req: dict) -> bool:
