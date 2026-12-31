@@ -3,7 +3,7 @@
 -- 用法：psql -U postgres -d approval -f db/schema.sql
 -- 会先删掉同名的表再重建，表里原有的数据全部丢失，只在开发时用。
 
-DROP TABLE IF EXISTS custom_files, custom_details, template_versions, templates,
+DROP TABLE IF EXISTS notifications, custom_files, custom_details, template_versions, templates,
                      expense_receipts, expense_items, purchase_quotes, purchase_items, purchase_details,
                      admin_audit, request_steps, approvals, attachments, travel_details,
                      expense_details, leave_details, requests, sessions,
@@ -305,3 +305,19 @@ CREATE TABLE approvals (
     CHECK (decision <> 'reject' OR char_length(btrim(comment)) >= 1),  -- 驳回必须写理由
     CHECK (char_length(comment) <= 500)
 );
+
+-- 每次流转按申请版本、事件和收件人去重，历史通知不随待办结束删除。
+CREATE TABLE notifications (
+    id serial PRIMARY KEY,
+    recipient_id integer NOT NULL REFERENCES users(id),
+    request_id integer NOT NULL REFERENCES requests(id) ON DELETE RESTRICT,
+    version integer NOT NULL CHECK (version > 0),
+    kind text NOT NULL CHECK (kind IN ('todo', 'approved', 'rejected', 'withdrawn')),
+    step smallint NOT NULL CHECK (step > 0),
+    created_at timestamptz NOT NULL DEFAULT now(),
+    read_at timestamptz,
+    UNIQUE (request_id, version, kind, recipient_id),
+    FOREIGN KEY (request_id, step) REFERENCES request_steps(request_id, step)
+);
+CREATE INDEX ON notifications (recipient_id, id DESC);
+CREATE INDEX ON notifications (recipient_id, id DESC) WHERE read_at IS NULL;

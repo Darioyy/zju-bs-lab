@@ -11,7 +11,7 @@ from psycopg import Connection
 
 from .. import validation, workflow
 from ..errors import Conflict, Forbidden, Invalid, NotFound
-from ..repositories import approvals, attachments, expenses, purchases
+from ..repositories import approvals, attachments, expenses, notifications, purchases
 from ..repositories import requests as repo
 from ..repositories import templates as template_repo
 from ..schemas import RequestBody, RequestCreate, RequestEdit
@@ -130,6 +130,7 @@ def change_status(conn: Connection, user: dict, request_id: int,
                 if req["type"] == "expense":
                     expense.validate_submission(conn, request_id)
                 _freeze_steps(conn, req)
+            notifications.record(conn, request_id, req["current_step"])
     return get_detail(conn, user, request_id)
 
 
@@ -150,6 +151,7 @@ def decide(conn: Connection, user: dict, request_id: int,
         _save_fields(conn, req, version, workflow.transition(req, decision))
         approvals.insert(conn, request_id, req["round"], req["current_step"],
                          user["id"], decision, comment)
+        notifications.record(conn, request_id, req["current_step"])
     return get_detail(conn, user, request_id)
 
 

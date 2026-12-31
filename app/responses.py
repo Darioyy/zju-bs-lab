@@ -53,6 +53,23 @@ class CountOut(BaseModel):
     count: int
 
 
+class Notice(BaseModel):
+    id: int
+    request_id: int
+    title: str
+    kind: Literal["todo", "approved", "rejected", "withdrawn"]
+    step: int
+    active: bool
+    created_at: datetime
+    read_at: datetime | None
+
+
+class Inbox(BaseModel):
+    items: list[Notice]
+    total: int
+    unread: int
+
+
 class HealthOut(BaseModel):
     status: Literal["ok", "db_unavailable"]
 

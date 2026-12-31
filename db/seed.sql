@@ -78,6 +78,15 @@ INSERT INTO approvals (request_id, round, step, approver_id, decision, comment, 
     (4, 1, 1, 3, 'approve', '注意休息',                    '2026-09-28 09:15');
 
 
+-- 当前待办和已有结果。2 号的第一级已经处理，历史提醒保留为已读。
+INSERT INTO notifications (recipient_id, request_id, version, kind, step, created_at, read_at) VALUES
+    (2, 2, 2, 'todo', 1, '2026-10-06 14:05', '2026-10-07 10:30'),
+    (4, 2, 3, 'todo', 2, '2026-10-07 10:30', NULL),
+    (6, 4, 3, 'approved', 1, '2026-09-28 09:15', NULL),
+    (6, 3, 3, 'rejected', 1, '2026-10-06 09:00', NULL),
+    (2, 1, 2, 'todo', 1, '2026-10-08 09:12', NULL),
+    (7, 5, 2, 'todo', 1, '2026-10-08 16:01', NULL);
+
 -- 上面手动指定了 id，要把序列拨到最大值之后，否则下次自动生成的 id 会冲突
 SELECT setval('departments_id_seq', (SELECT max(id) FROM departments));
 SELECT setval('users_id_seq',       (SELECT max(id) FROM users));

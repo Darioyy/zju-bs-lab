@@ -14,6 +14,19 @@ class Strict(BaseModel):
     model_config = ConfigDict(str_strip_whitespace=True, extra="forbid")
 
 
+class Page(Strict):
+    page: int = Field(default=1, ge=1, le=1000000)
+    size: int = Field(default=10, ge=1, le=100)
+
+    @property
+    def offset(self) -> int:
+        return (self.page - 1) * self.size
+
+
+class InboxQuery(Page):
+    unread: bool = False
+
+
 class LoginIn(BaseModel):
     # 密码里的空格也算密码的一部分，所以不继承 Strict
     username: str = Field(min_length=1, max_length=32)

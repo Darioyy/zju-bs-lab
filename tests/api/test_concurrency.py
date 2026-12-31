@@ -51,6 +51,7 @@ def test_two_approvers_at_once_only_one_succeeds(client, db):
     ).fetchone()["n"]
     assert n == 1
     r = db.execute("SELECT status, version FROM requests WHERE id = 2").fetchone()
+    assert db.execute("SELECT count(*) AS n FROM notifications WHERE request_id=2 AND kind='approved'").fetchone()["n"] == 1
     assert r["status"] == "approved"
     assert r["version"] == version + 1  # 只改了一次
 
@@ -68,6 +69,9 @@ def test_approve_and_withdraw_at_once(client, db):
     assert sorted(codes) == [200, 409]
     status = db.execute("SELECT status FROM requests WHERE id = 1").fetchone()["status"]
     n = db.execute("SELECT count(*) AS n FROM approvals WHERE request_id = 1").fetchone()["n"]
+    events = db.execute("SELECT kind, recipient_id FROM notifications WHERE request_id=1 AND kind <> 'todo'").fetchall()
+    assert {row["kind"] for row in events} == {status}
+    assert sorted(row["recipient_id"] for row in events) == ([5] if status == "approved" else [2, 5])
     if codes[0] == 200:
         assert (status, n) == ("approved", 1)
     else:
