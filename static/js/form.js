@@ -6,6 +6,7 @@ export default function mount(params) {
   const form = document.getElementById('request-form');
   const field = (name) => form.elements[name];
   const files = fileEditor(form);
+  const travelFields = ['origin', 'destination', 'start_at', 'end_at', 'purpose', 'companions', 'transport', 'budget'];
 
   let requestId = params.get('id') ? Number(params.get('id')) : null;
   let version = null;
@@ -15,6 +16,7 @@ export default function mount(params) {
   function switchType() {
     const type = field('type').value;
     document.getElementById('leave-fields').hidden = type !== 'leave';
+    document.getElementById('travel-fields').hidden = type !== 'travel';
     document.getElementById('expense-fields').hidden = type !== 'expense';
   }
 
@@ -29,6 +31,8 @@ export default function mount(params) {
         days: field('leave.days').value.trim(),
         reason: field('leave.reason').value.trim(),
       };
+    } else if (type === 'travel') {
+      body.travel = Object.fromEntries(travelFields.map((key) => [key, field('travel.' + key).value.trim()]));
     } else {
       body.expense = {
         category: field('expense.category').value,
@@ -42,6 +46,14 @@ export default function mount(params) {
   // 起止日期跨几天，两头都算。日期字符串按 UTC 解析，不受夏令时影响
   function daySpan(start, end) {
     return (Date.parse(end) - Date.parse(start)) / 86400000 + 1;
+  }
+
+  function travelDays() {
+    const start = field('travel.start_at').value;
+    const end = field('travel.end_at').value;
+    const span = start && end && end >= start ? daySpan(start.slice(0, 10), end.slice(0, 10)) : null;
+    document.getElementById('travel-span').textContent =
+      (span ? `共 ${span} 天。\u00a0` : '') + '出差天数按自然日计算，包含出发日和返回日。';
   }
 
   // 改了日期就把天数填成日期跨度，请半天的再自己改
@@ -71,6 +83,17 @@ export default function mount(params) {
         if (n > span) errors['leave.days'] = `不能超过日期跨度 ${span} 天`;
       }
       if (!reason) errors['leave.reason'] = '不能为空';
+    }
+
+    if (body.travel) {
+      const { start_at, end_at, budget } = body.travel;
+      for (const key of travelFields) {
+        if (key !== 'companions' && !body.travel[key]) errors['travel.' + key] = '必填';
+      }
+      if (start_at && end_at && end_at < start_at) errors['travel.end_at'] = '结束时间不能早于开始时间';
+      if (budget && !/^\d{1,10}(\.\d{1,2})?$/.test(budget)) {
+        errors['travel.budget'] = '请填写非负金额，整数最多 10 位，最多两位小数';
+      }
     }
 
     if (body.expense) {
@@ -132,12 +155,14 @@ export default function mount(params) {
     if (r.leave) {
       for (const key of ['kind', 'start_date', 'end_date', 'reason']) field('leave.' + key).value = r.leave[key];
       field('leave.days').value = String(r.leave.days);
+    } else if (r.travel) {
+      for (const key of travelFields) field('travel.' + key).value = r.travel[key];
+      travelDays();
     } else {
       field('expense.category').value = r.expense.category;
       field('expense.amount').value = Number(r.expense.amount).toFixed(2);
       field('expense.reason').value = r.expense.reason;
     }
-    switchType();
   }
 
   async function init() {
@@ -165,10 +190,14 @@ export default function mount(params) {
       field('leave.end_date').value = today;
       fillDays();
     }
+    switchType();
     setBusy(false);
+    form.inert = false;
   }
 
   field('type').addEventListener('change', switchType);
+  field('travel.start_at').addEventListener('input', travelDays);
+  field('travel.end_at').addEventListener('input', travelDays);
   field('leave.start_date').addEventListener('change', fillDays);
   field('leave.end_date').addEventListener('change', fillDays);
   document.getElementById('save-btn').addEventListener('click', () => save(false));

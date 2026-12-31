@@ -12,12 +12,13 @@
   <main>
     <div id="message" role="status" aria-live="polite"></div>
     <h1 id="page-title">新建申请</h1>
-    <form id="request-form" class="card" novalidate>
+    <form id="request-form" class="card" novalidate inert>
       <div class="row">
         <div class="field">
           <label for="type">类型</label>
-          <select id="type" name="type">
+          <select id="type" name="type" disabled>
             <option value="leave">请假</option>
+            <option value="travel">差旅</option>
             <option value="expense">报销</option>
           </select>
         </div>
@@ -58,6 +59,58 @@
           <label for="leave-reason">事由</label>
           <textarea id="leave-reason" name="leave.reason" maxlength="500"></textarea>
           <div class="error-text" data-error="leave.reason"></div>
+        </div>
+      </fieldset>
+
+      <fieldset id="travel-fields" class="plain" hidden>
+        <div class="row">
+          <div class="field">
+            <label for="travel-origin">出发地点</label>
+            <input id="travel-origin" name="travel.origin" maxlength="100">
+            <div class="error-text" data-error="travel.origin"></div>
+          </div>
+          <div class="field">
+            <label for="travel-destination">目的地</label>
+            <input id="travel-destination" name="travel.destination" maxlength="100">
+            <div class="error-text" data-error="travel.destination"></div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="travel-start_at">开始时间（北京时间）</label>
+            <input id="travel-start_at" name="travel.start_at" type="datetime-local">
+            <div class="error-text" data-error="travel.start_at"></div>
+          </div>
+          <div class="field">
+            <label for="travel-end_at">结束时间（北京时间）</label>
+            <input id="travel-end_at" name="travel.end_at" type="datetime-local">
+            <div class="error-text" data-error="travel.end_at"></div>
+          </div>
+        </div>
+        <p class="muted" id="travel-span" aria-live="polite">出差天数按自然日计算，包含出发日和返回日。</p>
+        <div class="row">
+          <div class="field">
+            <label for="travel-companions">同行人员（可选）</label>
+            <input id="travel-companions" name="travel.companions" maxlength="200">
+            <div class="error-text" data-error="travel.companions"></div>
+          </div>
+          <div class="field">
+            <label for="travel-transport">交通方式</label>
+            <input id="travel-transport" name="travel.transport" maxlength="80">
+            <div class="error-text" data-error="travel.transport"></div>
+          </div>
+          <div class="field">
+            <label for="travel-budget">费用预算（元）</label>
+            <input id="travel-budget" name="travel.budget" maxlength="13" inputmode="decimal">
+            <div class="error-text" data-error="travel.budget"></div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="field">
+            <label for="travel-purpose">出差目的</label>
+            <textarea id="travel-purpose" name="travel.purpose" maxlength="500"></textarea>
+            <div class="error-text" data-error="travel.purpose"></div>
+          </div>
         </div>
       </fieldset>
 

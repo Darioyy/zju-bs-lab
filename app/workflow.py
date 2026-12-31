@@ -5,7 +5,7 @@ from datetime import datetime, timezone
 from .errors import Conflict
 
 # 提交时按类型确定走几级
-STEPS = {"leave": 1, "expense": 2}
+STEPS = {"leave": 1, "expense": 2, "travel": 2}
 
 STATUS_TEXT = {
     "draft": "草稿",

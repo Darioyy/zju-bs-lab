@@ -18,7 +18,10 @@ def test_list_returns_only_declared_fields(client):
 
 def test_detail_fields(client):
     r = client("chenjie").get("/api/requests/2").json()
-    assert set(r) == LIST_FIELDS | {"leave", "expense", "attachments", "approvals", "steps", "actions", "source_request_id"}
+    assert set(r) == LIST_FIELDS | {
+        "leave", "expense", "travel", "attachments", "approvals", "steps", "actions", "source_request_id",
+    }
+    assert r["attachments"] == [] and r["travel"] is None
     assert r["leave"] is None
     assert r["expense"]["amount"] == 386.5  # 金额是数字，不是字符串
     assert set(r["approvals"][0]) == {"round", "step", "decision", "comment", "created_at",

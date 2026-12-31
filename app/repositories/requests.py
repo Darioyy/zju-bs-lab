@@ -67,6 +67,13 @@ def copy_application(conn: Connection, req: dict, department_id: int) -> int:
             INSERT INTO leave_details(request_id, kind, start_date, end_date, days, reason)
             SELECT %s, kind, start_date, end_date, days, reason FROM leave_details WHERE request_id = %s
         """, (row["id"], req["id"]))
+    elif req["type"] == "travel":
+        conn.execute("""
+            INSERT INTO travel_details(request_id, origin, destination, start_at, end_at,
+                                       purpose, companions, transport, budget)
+            SELECT %s, origin, destination, start_at, end_at, purpose, companions, transport, budget
+            FROM travel_details WHERE request_id = %s
+        """, (row["id"], req["id"]))
     else:
         conn.execute("""
             INSERT INTO expense_details(request_id, category, amount, reason)
@@ -215,6 +222,27 @@ def save_expense(conn: Connection, request_id: int, expense) -> None:
         """,
         (request_id, expense.category, expense.amount, expense.reason),
     )
+
+
+def save_travel(conn: Connection, request_id: int, travel) -> None:
+    conn.execute("""
+        INSERT INTO travel_details(request_id, origin, destination, start_at, end_at,
+                                   purpose, companions, transport, budget)
+        VALUES (%(request_id)s, %(origin)s, %(destination)s, %(start_at)s, %(end_at)s,
+                %(purpose)s, %(companions)s, %(transport)s, %(budget)s)
+        ON CONFLICT (request_id) DO UPDATE SET
+            origin = EXCLUDED.origin, destination = EXCLUDED.destination,
+            start_at = EXCLUDED.start_at, end_at = EXCLUDED.end_at,
+            purpose = EXCLUDED.purpose, companions = EXCLUDED.companions,
+            transport = EXCLUDED.transport, budget = EXCLUDED.budget
+    """, {"request_id": request_id, **travel.model_dump()})
+
+
+def get_travel(conn: Connection, request_id: int) -> dict | None:
+    return conn.execute("""
+        SELECT origin, destination, start_at, end_at, days, purpose, companions, transport, budget
+        FROM travel_details WHERE request_id = %s
+    """, (request_id,)).fetchone()
 
 
 def get_leave(conn: Connection, request_id: int) -> dict | None:

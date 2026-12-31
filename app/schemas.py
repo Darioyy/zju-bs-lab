@@ -1,11 +1,12 @@
 """请求体的格式。字段类型、长度、取值范围在这里检查，不合格 FastAPI 直接返回 422。"""
 
-from datetime import date
+import re
+from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, field_validator
 
 
 class Strict(BaseModel):
@@ -33,16 +34,35 @@ class ExpenseIn(Strict):
     reason: str = Field(min_length=1, max_length=500)
 
 
+class TravelIn(Strict):
+    origin: str = Field(min_length=1, max_length=100)
+    destination: str = Field(min_length=1, max_length=100)
+    start_at: datetime
+    end_at: datetime
+    purpose: str = Field(min_length=1, max_length=500)
+    companions: str = Field(default="", max_length=200)
+    transport: str = Field(min_length=1, max_length=80)
+    budget: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+
+    @field_validator("start_at", "end_at", mode="before")
+    @classmethod
+    def local_time(cls, value):
+        if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d(:00)?", value):
+            raise ValueError("请按北京时间填写日期和时分")
+        return value
+
+
 class RequestBody(Strict):
-    """新建和修改共用的部分。leave 和 expense 按单据类型填一个。"""
+    """新建和修改按单据类型填写对应的明细。"""
 
     title: str = Field(min_length=1, max_length=100)
     leave: LeaveIn | None = None
     expense: ExpenseIn | None = None
+    travel: TravelIn | None = None
 
 
 class RequestCreate(RequestBody):
-    type: Literal["leave", "expense"]
+    type: Literal["leave", "expense", "travel"]
     client_key: UUID
 
 

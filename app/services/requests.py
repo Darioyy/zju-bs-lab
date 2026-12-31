@@ -15,7 +15,7 @@ from ..repositories import approvals, attachments
 from ..repositories import requests as repo
 from ..schemas import RequestBody, RequestCreate, RequestEdit
 
-DETAIL_NAME = {"leave": "请假", "expense": "报销"}
+DETAIL_NAME = {"leave": "请假", "expense": "报销", "travel": "差旅"}
 
 
 # 查询 ------------------------------------------------------------------
@@ -40,10 +40,8 @@ def list_done(conn: Connection, user: dict) -> list[dict]:
 
 def get_detail(conn: Connection, user: dict, request_id: int) -> dict:
     req = load_visible(conn, user, request_id)
-    if req["type"] == "leave":
-        req["leave"] = repo.get_leave(conn, request_id)
-    else:
-        req["expense"] = repo.get_expense(conn, request_id)
+    getter = {"leave": repo.get_leave, "expense": repo.get_expense, "travel": repo.get_travel}
+    req[req["type"]] = getter[req["type"]](conn, request_id)
     req["approvals"] = approvals.list_by_request(conn, request_id)
     req["attachments"] = attachments.list_metadata(conn, request_id)
     if req["status"] == "draft":
@@ -191,9 +189,11 @@ def _check_body(type_: str, data: RequestBody) -> None:
     detail = getattr(data, type_)
     if detail is None:
         raise Invalid({type_: f"请填写{DETAIL_NAME[type_]}信息"})
-    other = "expense" if type_ == "leave" else "leave"
-    if getattr(data, other) is not None:
-        raise Invalid({other: f"{DETAIL_NAME[type_]}单不能带{DETAIL_NAME[other]}信息"})
+    for other in DETAIL_NAME:
+        if other != type_ and getattr(data, other) is not None:
+            raise Invalid({other: f"{DETAIL_NAME[type_]}单不能带{DETAIL_NAME[other]}信息"})
+    if type_ == "travel" and detail.end_at < detail.start_at:
+        raise Invalid({"travel.end_at": "结束时间不能早于开始时间"})
     if type_ == "leave":
         errors = validation.leave_errors(detail.start_date, detail.end_date, detail.days)
         if errors:
@@ -201,7 +201,5 @@ def _check_body(type_: str, data: RequestBody) -> None:
 
 
 def _save_body(conn: Connection, request_id: int, type_: str, data: RequestBody) -> None:
-    if type_ == "leave":
-        repo.save_leave(conn, request_id, data.leave)
-    else:
-        repo.save_expense(conn, request_id, data.expense)
+    saver = {"leave": repo.save_leave, "expense": repo.save_expense, "travel": repo.save_travel}
+    saver[type_](conn, request_id, getattr(data, type_))

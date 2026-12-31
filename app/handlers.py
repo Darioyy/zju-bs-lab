@@ -23,6 +23,8 @@ MESSAGES = {
     "int_parsing": "必须是整数",
     "int_type": "必须是整数",
     "greater_than": "必须大于 {gt}",
+    "greater_than_equal": "不能小于 {ge}",
+    "datetime_from_date_parsing": "日期时间格式不对",
     "less_than_equal": "不能超过 {le}",
     "decimal_parsing": "必须是数字",
     "decimal_max_places": "最多 {decimal_places} 位小数",

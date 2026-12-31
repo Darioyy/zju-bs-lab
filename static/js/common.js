@@ -1,7 +1,7 @@
 // 每个页面都先引入这个文件：请求后端、生成 DOM、导航栏、提示信息。
 
 const TEXT = {
-  type: { leave: '请假', expense: '报销' },
+  type: { leave: '请假', travel: '差旅', expense: '报销' },
   status: { draft: '草稿', pending: '审批中', approved: '已通过', rejected: '已驳回', withdrawn: '已撤回' },
   kind: { annual: '年假', sick: '病假', personal: '事假' },
   category: { travel: '差旅', office: '办公用品', meal: '招待', other: '其他' },

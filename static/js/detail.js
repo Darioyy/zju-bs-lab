@@ -20,6 +20,19 @@ export default function mount(params) {
         ['事由', r.leave.reason],
       );
     }
+    if (r.travel) {
+      const t = r.travel;
+      const local = (time) => time.slice(0, 16).replace('T', ' ');
+      rows.push(
+        ['行程', t.origin + ' → ' + t.destination],
+        ['北京时间', local(t.start_at) + ' 至 ' + local(t.end_at)],
+        ['出差天数', t.days + ' 天（自然日，含首尾）'],
+        ['出差目的', t.purpose],
+        ['同行人员', t.companions || '无'],
+        ['交通方式', t.transport],
+        ['费用预算', t.budget + ' 元'],
+      );
+    }
     if (r.expense) {
       rows.push(
         ['报销类别', TEXT.category[r.expense.category]],

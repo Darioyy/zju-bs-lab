@@ -10,6 +10,8 @@
 | 节点快照、非指定人拒绝、禁止自审 | test_steps_keep_manager_after_change、test_new_manager_only_gets_new_requests、test_admin_has_no_implicit_access |
 | 驳回与撤回复制、原记录保留 | test_reject_then_resubmit、test_withdraw_copy_preserves_original |
 | 同一审批人两窗口、审批与撤回并发 | tests/api/test_concurrency.py |
+| 差旅行程、自然日、预算、审批及终态复制 | tests/api/test_travel.py |
+| 附件实际格式、数量、大小、预览下载授权及并发增删 | tests/api/test_attachments.py |
 
 以下保留课件验收资料，最终录屏时间点待重新核对。
 
@@ -21,7 +23,7 @@
 | 完整的 Web 应用：后端 | `app/`：routers → services → repositories 三层，规则在 `workflow.py` 等纯函数里（[design.md](design.md) 第 1 节） | `tests/api/` 全部 | |
 | 完整的 Web 应用：数据存储 | PostgreSQL 16，`db/schema.sql` 建表和约束，`db/seed.sql` 演示数据 | `tests/api/test_constraints.py` | |
 | 完整的 Web 应用：部署说明 | [deployment.md](deployment.md)；`docker-compose.yml`（本地）、`deploy/`（服务器） | 持续集成的 `compose`、`deploy` 任务 | |
-| 覆盖真实业务流程 | 请假一级审批、报销两级审批、驳回后修改重提、撤回（`services/requests.py`，状态机在 `workflow.py`） | `test_leave_flow`、`test_expense_two_steps`、`test_reject_then_resubmit`、`test_withdraw`、`test_edit_and_delete_draft` | |
+| 覆盖真实业务流程 | 请假一级审批、差旅与报销两级审批、驳回后修改重提、撤回（`services/requests.py`，状态机在 `workflow.py`） | `test_leave_flow`、`test_expense_two_steps`、`test_reject_then_resubmit`、`test_withdraw`、`test_edit_and_delete_draft` | |
 | 处理输入错误 | 页面先查（`static/js/form.js` 的 `validate`）；后端 `schemas.py` + `validation.py` 返回 422 和出错字段；数据库 CHECK 约束兜底 | `test_leave_validation`、`test_expense_validation`、`test_body_must_match_type`、`test_blank_title_and_unknown_field`、`test_rejected_by_database`、`test_change_password_too_short` | |
 | 处理权限不足 | `deps.py` 的 `current_user`（401）、`admin_user`（403）；`workflow.py` 的 `can_view`、`can_approve`（403） | `test_not_logged_in`、`test_draft_only_visible_to_applicant`、`test_other_department_manager_cannot_view`、`test_finance_sees_expense_not_leave`、`test_applicant_actions_only_by_applicant`、`test_cannot_approve_own_request`、`test_only_admin` | |
 | 处理重复操作 | 版本号乐观锁（`_save_fields`）返回 409；`client_key` 防重复新建；`approvals` 唯一约束；登录连续失败锁定返回 429；页面请求期间禁用按钮 | `test_two_approvers_at_once_only_one_succeeds`、`test_approve_and_withdraw_at_once`、`test_same_form_submitted_twice_at_once`、`test_double_click_approve`、`test_duplicate_create_returns_same_request`、`test_stale_version`、`test_lock_after_five_failures` | |
@@ -62,4 +64,4 @@
 | 要求 | 实现位置 | 测试 | 视频 |
 |---|---|---|---|
 | 后端主线 Spring Boot，能力可以迁移到其他技术栈 | FastAPI；概念对照表见 [design.md](design.md) 第 7 节 | — | |
-| 控制复杂度，优先做通一条完整业务流程 | 当前有两种单据，扩展范围见（[requirements.md](requirements.md) 第 7 节） | `test_leave_flow`、`test_expense_two_steps` | |
+| 控制复杂度，优先做通一条完整业务流程 | 当前支持请假、差旅和报销，扩展范围见（[requirements.md](requirements.md) 第 7 节） | `test_leave_flow`、`test_travel_flow`、`test_expense_two_steps` | |

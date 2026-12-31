@@ -3,7 +3,8 @@
 -- 用法：psql -U postgres -d approval -f db/schema.sql
 -- 会先删掉同名的表再重建，表里原有的数据全部丢失，只在开发时用。
 
-DROP TABLE IF EXISTS admin_audit, request_steps, approvals, attachments, expense_details, leave_details, requests, sessions,
+DROP TABLE IF EXISTS admin_audit, request_steps, approvals, attachments, travel_details,
+                     expense_details, leave_details, requests, sessions,
                      login_failures, users, departments CASCADE;
 
 
@@ -93,7 +94,7 @@ CREATE TABLE requests (
 
     status         varchar(10) NOT NULL DEFAULT 'draft',
     round          smallint NOT NULL DEFAULT 0, -- 第几次提交，每次提交加 1
-    total_steps    smallint,                    -- 提交时按类型确定：请假 1，报销 2
+    total_steps    smallint,                    -- 提交时按类型确定：请假 1，差旅和报销 2
     current_step   smallint,                    -- 审批中时等第几级
     version        integer NOT NULL DEFAULT 1,  -- 每次修改加 1，用来发现并发修改
 
@@ -103,7 +104,7 @@ CREATE TABLE requests (
     finished_at    timestamptz,                 -- 通过、驳回或撤回的时间
 
     UNIQUE (applicant_id, client_key),
-    CHECK (type IN ('leave', 'expense')),
+    CHECK (type IN ('leave', 'expense', 'travel')),
     CHECK (char_length(btrim(title)) >= 1),
     CHECK (status IN ('draft', 'pending', 'approved', 'rejected', 'withdrawn')),
     CHECK (total_steps IN (1, 2)),
@@ -147,6 +148,20 @@ CREATE TABLE leave_details (
     CHECK (char_length(btrim(reason)) BETWEEN 1 AND 500)
 );
 
+
+-- 统一填写北京时间，首尾所在日期都计入自然日天数。
+CREATE TABLE travel_details (
+    request_id integer PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+    origin varchar(100) NOT NULL CHECK (length(btrim(origin)) > 0),
+    destination varchar(100) NOT NULL CHECK (length(btrim(destination)) > 0),
+    start_at timestamp NOT NULL,
+    end_at timestamp NOT NULL CHECK (end_at >= start_at),
+    days integer GENERATED ALWAYS AS (end_at::date - start_at::date + 1) STORED,
+    purpose varchar(500) NOT NULL CHECK (length(btrim(purpose)) > 0),
+    companions varchar(200) NOT NULL DEFAULT '',
+    transport varchar(80) NOT NULL CHECK (length(btrim(transport)) > 0),
+    budget numeric(12, 2) NOT NULL CHECK (budget >= 0 AND budget <> 'NaN')
+);
 
 CREATE TABLE expense_details (
     request_id  integer PRIMARY KEY REFERENCES requests (id) ON DELETE CASCADE,

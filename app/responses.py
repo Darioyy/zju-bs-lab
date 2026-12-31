@@ -4,16 +4,16 @@
 1. 按这里的字段过滤返回值，没写的字段（例如 client_key、password_hash）不会发给前端；
 2. 把结构写进 /docs，看接口文档就知道每个接口返回什么。
 
-金额和天数在数据库里是 numeric，这里写成 float：返回的 JSON 里是数字，不是字符串，
-前端拿到直接能算。日期时间按 ISO 8601 输出。
+原有请假天数和报销金额返回 JSON 数字，差旅预算返回精确的十进制字符串。日期时间按 ISO 8601 输出。
 """
 
 from datetime import date, datetime
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel
 
-RequestType = Literal["leave", "expense"]
+RequestType = Literal["leave", "expense", "travel"]
 Status = Literal["draft", "pending", "approved", "rejected", "withdrawn"]
 Role = Literal["staff", "finance", "admin", "executive"]
 
@@ -115,6 +115,18 @@ class ExpenseOut(BaseModel):
     reason: str
 
 
+class TravelOut(BaseModel):
+    origin: str
+    destination: str
+    start_at: datetime
+    end_at: datetime
+    days: int
+    purpose: str
+    companions: str
+    transport: str
+    budget: Decimal  # 保留精确的两位小数，以字符串输出
+
+
 class ApprovalOut(BaseModel):
     """一条审批记录。"""
 
@@ -149,10 +161,11 @@ class AttachmentOut(BaseModel):
 
 
 class RequestDetail(RequestSummary):
-    """单据详情。leave 和 expense 按类型只有一个不是 null。"""
+    """单据详情。按类型返回对应的一份明细。"""
 
     leave: LeaveOut | None = None
     expense: ExpenseOut | None = None
+    travel: TravelOut | None = None
     attachments: list[AttachmentOut]
     approvals: list[ApprovalOut]  # 所有轮次的审批记录
     source_request_id: int | None
