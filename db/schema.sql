@@ -3,7 +3,8 @@
 -- 用法：psql -U postgres -d approval -f db/schema.sql
 -- 会先删掉同名的表再重建，表里原有的数据全部丢失，只在开发时用。
 
-DROP TABLE IF EXISTS expense_receipts, expense_items, purchase_quotes, purchase_items, purchase_details,
+DROP TABLE IF EXISTS custom_files, custom_details, template_versions, templates,
+                     expense_receipts, expense_items, purchase_quotes, purchase_items, purchase_details,
                      admin_audit, request_steps, approvals, attachments, travel_details,
                      expense_details, leave_details, requests, sessions,
                      login_failures, users, departments CASCADE;
@@ -105,10 +106,10 @@ CREATE TABLE requests (
     finished_at    timestamptz,                 -- 通过、驳回或撤回的时间
 
     UNIQUE (applicant_id, client_key),
-    CHECK (type IN ('leave', 'expense', 'travel', 'purchase')),
+    CHECK (type IN ('leave', 'expense', 'travel', 'purchase', 'custom')),
     CHECK (char_length(btrim(title)) >= 1),
     CHECK (status IN ('draft', 'pending', 'approved', 'rejected', 'withdrawn')),
-    CHECK (total_steps BETWEEN 1 AND 3),
+    CHECK (total_steps BETWEEN 1 AND CASE WHEN type = 'custom' THEN 10 ELSE 3 END),
     -- 审批中必须知道在第几级；NULL 参与比较结果是 NULL，CHECK 会放过，所以要写 IS NOT NULL
     CHECK (status <> 'pending' OR
            (total_steps IS NOT NULL AND current_step IS NOT NULL
@@ -131,6 +132,43 @@ CREATE TABLE attachments (
     content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 10485760),
     size integer GENERATED ALWAYS AS (octet_length(content)) STORED,
     UNIQUE (request_id, id)
+);
+
+-- version 防止管理界面覆盖并发修改，revision 只在发布新定义时递增。
+CREATE TABLE templates (
+    id serial PRIMARY KEY,
+    version integer NOT NULL DEFAULT 1,
+    revision integer NOT NULL DEFAULT 1,
+    enabled boolean NOT NULL DEFAULT true
+);
+
+CREATE TABLE template_versions (
+    template_id integer NOT NULL REFERENCES templates(id),
+    revision integer NOT NULL,
+    department_id integer NOT NULL REFERENCES departments(id),
+    name varchar(60) NOT NULL,
+    description varchar(500) NOT NULL,
+    fields jsonb NOT NULL CHECK (jsonb_array_length(fields) BETWEEN 1 AND 40),
+    nodes jsonb NOT NULL CHECK (jsonb_array_length(nodes) BETWEEN 2 AND 10),
+    PRIMARY KEY (template_id, revision)
+);
+ALTER TABLE templates ADD FOREIGN KEY (id, revision)
+    REFERENCES template_versions(template_id, revision) DEFERRABLE INITIALLY DEFERRED;
+
+CREATE TABLE custom_details (
+    request_id integer PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+    template_id integer NOT NULL,
+    revision integer NOT NULL,
+    answers jsonb NOT NULL,
+    FOREIGN KEY (template_id, revision) REFERENCES template_versions(template_id, revision)
+);
+
+CREATE TABLE custom_files (
+    request_id integer NOT NULL REFERENCES custom_details(request_id) ON DELETE CASCADE,
+    field_key text NOT NULL,
+    attachment_id integer NOT NULL,
+    PRIMARY KEY (request_id, field_key),
+    FOREIGN KEY (request_id, attachment_id) REFERENCES attachments(request_id, id) ON DELETE CASCADE
 );
 
 CREATE TABLE purchase_details (

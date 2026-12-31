@@ -117,6 +117,55 @@ class PurchaseIn(Strict):
     quotes: list[Quote] = Field(default_factory=list, max_length=20)
 
 
+PositiveId = Annotated[int, Field(strict=True, gt=0, le=2147483647)]
+FieldKey = Annotated[str, Field(pattern=r"^[a-z][a-z0-9_]{0,31}$")]
+Option = Annotated[str, Field(min_length=1, max_length=60)]
+
+
+class Condition(Strict):
+    key: FieldKey
+    equals: Option
+
+
+class TemplateField(Strict):
+    key: FieldKey
+    label: Option
+    kind: Literal["text", "textarea", "number", "date", "choice", "file"]
+    required: bool = Field(default=False, strict=True)
+    required_if: Condition | None = None
+    options: list[Option] = Field(default_factory=list, max_length=30)
+    limit: int | None = Field(default=None, strict=True, ge=1, le=2000)
+
+
+class TemplateNode(Strict):
+    name: Option
+    rule: Literal["manager", "user"]
+    user_id: PositiveId | None = None
+
+
+class TemplateIn(Strict):
+    name: Option
+    description: str = Field(min_length=1, max_length=500)
+    department_id: PositiveId
+    fields: list[TemplateField] = Field(min_length=1, max_length=40)
+    nodes: list[TemplateNode] = Field(min_length=2, max_length=10)
+
+
+class TemplateEdit(TemplateIn):
+    version: PositiveId
+
+
+class TemplateStatus(Strict):
+    version: PositiveId
+    enabled: bool = Field(strict=True)
+
+
+class CustomIn(Strict):
+    template_id: PositiveId
+    revision: PositiveId
+    values: dict[FieldKey, Annotated[str, Field(max_length=2000)] | PositiveId] = Field(max_length=40)
+
+
 class RequestBody(Strict):
     """新建和修改按单据类型填写对应的明细。"""
 
@@ -125,10 +174,11 @@ class RequestBody(Strict):
     expense: ExpenseIn | None = None
     travel: TravelIn | None = None
     purchase: PurchaseIn | None = None
+    custom: CustomIn | None = None
 
 
 class RequestCreate(RequestBody):
-    type: Literal["leave", "expense", "travel", "purchase"]
+    type: Literal["leave", "expense", "travel", "purchase", "custom"]
     client_key: UUID
 
 

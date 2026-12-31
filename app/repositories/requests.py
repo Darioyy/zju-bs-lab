@@ -54,7 +54,7 @@ def store_step(conn: Connection, rid: int, step: int, kind: str, person: dict, r
     """, (rid, step, kind, person["id"], person["display_name"], person["role"], rule))
 
 
-def copy_application(conn: Connection, req: dict, department_id: int) -> int:
+def copy_application(conn: Connection, req: dict, department_id: int) -> tuple[int, dict | None]:
     """同一原单只派生一个副本。重复请求返回同一编号，不覆盖已编辑的内容。"""
     row = conn.execute("""
         INSERT INTO requests(type, title, applicant_id, department_id, client_key, source_request_id, round)
@@ -63,7 +63,7 @@ def copy_application(conn: Connection, req: dict, department_id: int) -> int:
     """, (req["type"], req["title"], req["applicant_id"], department_id, req["id"], req["round"])).fetchone()
     if not row:
         return conn.execute("SELECT id FROM requests WHERE source_request_id = %s",
-                            (req["id"],)).fetchone()["id"]
+                            (req["id"],)).fetchone()["id"], None
     file_ids = attachments.copy_files(conn, req["id"], row["id"])
     if req["type"] == "purchase":
         purchases.copy(conn, req["id"], row["id"], file_ids)
@@ -81,7 +81,7 @@ def copy_application(conn: Connection, req: dict, department_id: int) -> int:
         """, (row["id"], req["id"]))
     elif req["type"] == "expense":
         expenses.copy(conn, req["id"], row["id"], file_ids)
-    return row["id"]
+    return row["id"], file_ids
 
 
 def list_by_applicant(conn: Connection, applicant_id: int, status: str | None) -> list[dict]:

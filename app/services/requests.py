@@ -13,10 +13,11 @@ from .. import validation, workflow
 from ..errors import Conflict, Forbidden, Invalid, NotFound
 from ..repositories import approvals, attachments, expenses, purchases
 from ..repositories import requests as repo
+from ..repositories import templates as template_repo
 from ..schemas import RequestBody, RequestCreate, RequestEdit
-from . import expense, purchase
+from . import expense, purchase, templates
 
-DETAIL_NAME = {"leave": "请假", "expense": "报销", "travel": "差旅", "purchase": "采购"}
+DETAIL_NAME = {"leave": "请假", "expense": "报销", "travel": "差旅", "purchase": "采购", "custom": "自定义申请"}
 
 
 # 查询 ------------------------------------------------------------------
@@ -46,7 +47,7 @@ def list_done(conn: Connection, user: dict) -> list[dict]:
 def get_detail(conn: Connection, user: dict, request_id: int) -> dict:
     req = load_visible(conn, user, request_id)
     getter = {"leave": repo.get_leave, "expense": expenses.get, "travel": repo.get_travel,
-              "purchase": purchases.get}
+              "purchase": purchases.get, "custom": template_repo.get}
     req[req["type"]] = getter[req["type"]](conn, request_id)
     req["approvals"] = approvals.list_by_request(conn, request_id)
     req["attachments"] = attachments.list_metadata(conn, request_id)
@@ -114,10 +115,14 @@ def change_status(conn: Connection, user: dict, request_id: int,
                 raise Conflict("申请已变化，请刷新")
             if not user["department_id"]:
                 raise Forbidden("请先确认所属部门")
-            request_id = repo.copy_application(conn, req, user["department_id"])
+            request_id, file_ids = repo.copy_application(conn, req, user["department_id"])
+            if req["type"] == "custom" and file_ids is not None:
+                templates.copy(conn, req["id"], request_id, user["department_id"], file_ids)
         else:
             if action == "submit":
                 _lock_department(conn, req)
+                if req["type"] == "custom":
+                    req["custom"], req["people"] = templates.prepare(conn, req)
             _save_fields(conn, req, version, workflow.transition(req, action))
             if action == "submit":
                 if req["type"] == "purchase":
@@ -171,6 +176,14 @@ def _lock_department(conn: Connection, req: dict) -> None:
 
 
 def _freeze_steps(conn: Connection, req: dict) -> None:
+    if req["type"] == "custom":
+        detail = req["custom"]
+        nodes = detail["template"]["nodes"]
+        for i, (node, person) in enumerate(zip(nodes, req["people"], strict=True), 1):
+            source = "申请部门负责人" if node["rule"] == "manager" else "指定用户"
+            rule = f"模板 #{detail['template_id']} v{detail['revision']} · {node['name']} · {source}"
+            repo.store_step(conn, req["id"], i, node["rule"], person, rule)
+        return
     rules = {"manager": "申请部门负责人", "executive": "负责人本人申请，转企业负责人",
              "finance": "财务审核"}
     if req["type"] == "purchase" and req["manager_id"] != req["applicant_id"]:
@@ -219,6 +232,9 @@ def _check_body(type_: str, data: RequestBody) -> None:
 
 
 def _save_body(conn: Connection, request_id: int, type_: str, data: RequestBody) -> None:
+    if type_ == "custom":
+        templates.save(conn, request_id, data.custom)
+        return
     if type_ == "purchase":
         purchase.check_files(conn, request_id, data.purchase.quotes)
         purchases.save(conn, request_id, data.purchase)

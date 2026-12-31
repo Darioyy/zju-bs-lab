@@ -72,6 +72,8 @@ def is_applicant(user: dict, req: dict) -> bool:
 
 def approvers(req: dict) -> list[str]:
     """草稿的顺序规则。经理本人申请由企业负责人处理。"""
+    if req["type"] == "custom":
+        return [n["rule"] for n in req["custom"]["template"]["nodes"]]
     first = "executive" if req["manager_id"] == req["applicant_id"] else "manager"
     path = [first]
     if req["type"] != "leave":

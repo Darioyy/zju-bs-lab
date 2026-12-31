@@ -13,9 +13,9 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from .schemas import ExpenseIn, PurchaseIn, PurchaseItem
+from .schemas import CustomIn, ExpenseIn, PurchaseIn, PurchaseItem, TemplateIn
 
-RequestType = Literal["leave", "expense", "travel", "purchase"]
+RequestType = Literal["leave", "expense", "travel", "purchase", "custom"]
 Status = Literal["draft", "pending", "approved", "rejected", "withdrawn"]
 Role = Literal["staff", "finance", "admin", "executive"]
 
@@ -167,7 +167,7 @@ class StepOut(BaseModel):
     """流程条上的一级：本来该谁审。"""
 
     step: int
-    approver: Literal["manager", "finance", "executive"]
+    approver: Literal["manager", "finance", "executive", "user"]
     approver_name: str | None  # 草稿未确定时可为空
 
 
@@ -184,6 +184,17 @@ class AttachmentOut(BaseModel):
     uploaded_at: datetime
 
 
+class TemplateOut(TemplateIn):
+    id: int
+    revision: int
+    version: int
+    enabled: bool
+
+
+class CustomOut(CustomIn):
+    template: TemplateIn
+
+
 class RequestDetail(RequestSummary):
     """单据详情。按类型返回对应的一份明细。"""
 
@@ -191,6 +202,7 @@ class RequestDetail(RequestSummary):
     expense: ExpenseOut | None = None
     travel: TravelOut | None = None
     purchase: PurchaseOut | None = None
+    custom: CustomOut | None = None
     attachments: list[AttachmentOut]
     approvals: list[ApprovalOut]  # 所有轮次的审批记录
     source_request_id: int | None

@@ -9,12 +9,12 @@ from fastapi.staticfiles import StaticFiles
 
 from . import handlers, headers
 from .db import pool
-from .routers import admin, attachments, auth, health, requests
+from .routers import admin, attachments, auth, health, requests, templates
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
 DESCRIPTION = """
-员工在线提交采购、请假、差旅、报销申请，按提交时确定的人员逐级审批。
+员工在线提交采购、请假、差旅、报销及自定义申请，按提交时确定的人员逐级审批。
 
 - 登录状态放在 HttpOnly cookie 里：先调 `POST /api/login`，之后同一个浏览器里的请求都带着它。
 - 修改类的操作都要带上读到的 `version`，单据已被别人改过时返回 409。
@@ -53,6 +53,7 @@ app.include_router(auth.router, prefix="/api")
 app.include_router(requests.router, prefix="/api")
 app.include_router(attachments.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
+app.include_router(templates.router, prefix="/api")
 app.include_router(health.router, prefix="/api")
 
 # 页面和 js、css。放在最后挂载，/api 开头的请求先被上面的路由接走

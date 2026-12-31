@@ -30,7 +30,7 @@ CurrentUser = Annotated[dict, Depends(current_user)]
 def admin_user(user: CurrentUser) -> dict:
     """管理接口用：不是管理员就是 403。"""
     if user["role"] != "admin":
-        raise Forbidden("只有管理员能管理部门和用户")
+        raise Forbidden("只有管理员能管理部门、用户和流程模板")
     return user
 
 

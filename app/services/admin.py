@@ -131,6 +131,10 @@ def _snapshot(conn: Connection, kind: str, target_id: int) -> dict:
     if kind == "用户":
         query = """SELECT username, display_name, department_id, role, extra_roles, pending, is_active
                    FROM users WHERE id = %s FOR UPDATE"""
+    elif kind == "模板":
+        query = """SELECT t.revision, t.enabled, v.name, v.department_id FROM templates t
+                   JOIN template_versions v ON (t.id, t.revision) = (v.template_id, v.revision)
+                   WHERE t.id = %s FOR UPDATE OF t"""
     else:
         query = "SELECT name, manager_id FROM departments WHERE id = %s FOR UPDATE"
     return conn.execute(query, (target_id,)).fetchone() or {}
