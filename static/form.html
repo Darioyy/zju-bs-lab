@@ -163,26 +163,32 @@
       </fieldset>
 
       <fieldset id="expense-fields" class="plain" hidden>
+        <div class="field">
+          <label for="expense-link">关联本人已通过的差旅或采购</label>
+          <select id="expense-link" name="expense.linked_request_id">
+            <option value="">独立报销</option>
+          </select>
+          <small class="muted" id="expense-link-hint"></small>
+          <div class="error-text" data-error="expense.linked_request_id"></div>
+        </div>
         <div class="row">
           <div class="field">
-            <label for="expense-category">报销类别</label>
-            <select id="expense-category" name="expense.category">
-              <option value="travel">差旅</option>
-              <option value="office">办公用品</option>
-              <option value="meal">招待</option>
-              <option value="other">其他</option>
-            </select>
+            <label for="expense-reason">报销说明</label>
+            <textarea id="expense-reason" name="expense.reason" maxlength="500"></textarea>
+            <div class="error-text" data-error="expense.reason"></div>
           </div>
           <div class="field">
-            <label for="expense-amount">金额（元）</label>
-            <input id="expense-amount" name="expense.amount" inputmode="decimal">
-            <div class="error-text" data-error="expense.amount"></div>
+            <label for="expense-notes">备注（选填）</label>
+            <textarea id="expense-notes" name="expense.notes" maxlength="500"></textarea>
           </div>
         </div>
-        <div class="field">
-          <label for="expense-reason">事由</label>
-          <textarea id="expense-reason" name="expense.reason" maxlength="500"></textarea>
-          <div class="error-text" data-error="expense.reason"></div>
+        <h2>费用明细</h2>
+        <small class="muted">每笔可关联多份票据，同单不可重复。无票时请勾选例外并说明原因。</small>
+        <div id="expense-items"></div>
+        <div class="error-text" data-error="expense.items"></div>
+        <div class="toolbar">
+          <button type="button" id="add-expense">添加费用</button>
+          <output id="expense-total"></output>
         </div>
       </fieldset>
 

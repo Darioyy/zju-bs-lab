@@ -4,7 +4,7 @@ const TEXT = {
   type: { leave: '请假', purchase: '采购', travel: '差旅', expense: '报销' },
   status: { draft: '草稿', pending: '审批中', approved: '已通过', rejected: '已驳回', withdrawn: '已撤回' },
   kind: { annual: '年假', sick: '病假', personal: '事假' },
-  category: { travel: '差旅', office: '办公用品', meal: '招待', other: '其他' },
+  category: { transport: '交通', lodging: '住宿', meal: '餐饮', office: '办公', other: '其他' },
   decision: { approve: '通过', reject: '驳回' },
   role: { staff: '普通员工', finance: '财务', executive: '企业负责人', admin: '管理员' },
 };

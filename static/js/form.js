@@ -1,4 +1,5 @@
 import { fileEditor } from './attachments.js';
+import { expenseEditor } from './expense.js';
 import { purchaseEditor } from './purchase.js';
 
 export default function mount(params) {
@@ -7,6 +8,7 @@ export default function mount(params) {
   const form = document.getElementById('request-form');
   const field = (name) => form.elements[name];
   const files = fileEditor(form);
+  const expense = expenseEditor(form, files);
   const purchase = purchaseEditor(form, files);
   const travelFields = ['origin', 'destination', 'start_at', 'end_at', 'purpose', 'companions', 'transport', 'budget'];
 
@@ -21,6 +23,7 @@ export default function mount(params) {
     document.getElementById('travel-fields').hidden = type !== 'travel';
     document.getElementById('purchase-fields').hidden = type !== 'purchase';
     document.getElementById('expense-fields').hidden = type !== 'expense';
+    if (type === 'expense') expense.loadLinks();
   }
 
   function collect() {
@@ -39,11 +42,7 @@ export default function mount(params) {
     } else if (type === 'travel') {
       body.travel = Object.fromEntries(travelFields.map((key) => [key, field('travel.' + key).value.trim()]));
     } else {
-      body.expense = {
-        category: field('expense.category').value,
-        amount: field('expense.amount').value.trim(),
-        reason: field('expense.reason').value.trim(),
-      };
+      body.expense = expense.collect();
     }
     return body;
   }
@@ -101,14 +100,6 @@ export default function mount(params) {
       }
     }
 
-    if (body.expense) {
-      const { amount, reason } = body.expense;
-      const n = Number(amount);
-      if (!amount || !(n > 0)) errors['expense.amount'] = '必须大于 0';
-      else if (!/^\d+(\.\d{1,2})?$/.test(amount)) errors['expense.amount'] = '最多两位小数';
-      else if (n > 100000) errors['expense.amount'] = '单笔不能超过 100000 元';
-      if (!reason) errors['expense.reason'] = '不能为空';
-    }
     return errors;
   }
 
@@ -120,6 +111,7 @@ export default function mount(params) {
   async function save(andSubmit) {
     const body = collect();
     const errors = validate(body);
+    if (body.expense) Object.assign(errors, expense.errors(body.expense, andSubmit));
     if (body.purchase) Object.assign(errors, purchase.errors(body.purchase, andSubmit));
     if (files.error()) errors.attachments = files.error();
     showFieldErrors(form, errors);
@@ -144,11 +136,13 @@ export default function mount(params) {
       }
       version = detail.version;
       await files.save(detail, (v) => { version = v; });
-      if (body.purchase) {
-        // 上传完成后把本地选择替换为真实附件编号，再保存和提交。
-        const updated = purchase.collect();
-        if (updated.quotes.some((q, i) => q.attachment_id !== body.purchase.quotes[i].attachment_id)) {
-          detail = await api('PUT', '/requests/' + requestId, { ...body, purchase: updated, version });
+      // 采购与报销都先保存草稿，上传完成后再把本地文件键替换成真实附件编号。
+      const type = field('type').value;
+      const editor = { purchase, expense }[type];
+      if (editor) {
+        const updated = editor.collect();
+        if (JSON.stringify(updated) !== JSON.stringify(body[type])) {
+          detail = await api('PUT', '/requests/' + requestId, { ...body, [type]: updated, version });
           version = detail.version;
         }
       }
@@ -178,9 +172,7 @@ export default function mount(params) {
       for (const key of travelFields) field('travel.' + key).value = r.travel[key];
       travelDays();
     } else {
-      field('expense.category').value = r.expense.category;
-      field('expense.amount').value = Number(r.expense.amount).toFixed(2);
-      field('expense.reason').value = r.expense.reason;
+      expense.fill(r.expense);
     }
   }
 

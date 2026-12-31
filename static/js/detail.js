@@ -34,11 +34,20 @@ export default function mount(params) {
       );
     }
     if (r.expense) {
-      rows.push(
-        ['报销类别', TEXT.category[r.expense.category]],
-        ['金额', formatMoney(r.expense.amount)],
-        ['事由', r.expense.reason],
-      );
+      const e = r.expense;
+      const link = e.linked;
+      rows.push(['报销合计', e.amount + ' 元'], ['报销说明', e.reason], ['备注', e.notes || '无'],
+        ['关联申请', link ? TEXT.type[link.type] + ' #' + link.id + ' · ' + link.title + '（已通过）' : '独立报销']);
+      if (link) {
+        if (link.type === 'travel') {
+          const local = (time) => time.slice(0, 16).replace('T', ' ');
+          rows.push(['关联行程', link.origin + ' → ' + link.destination + ' · ' + link.days + ' 天'],
+            ['北京时间', local(link.start_at) + ' 至 ' + local(link.end_at)]);
+        } else {
+          rows.push(['期望到货', link.arrival_date]);
+        }
+        rows.push(['申请用途', link.purpose], ['原单预算', link.budget + ' 元']);
+      }
     }
     if (r.purchase) {
       const p = r.purchase;
@@ -49,6 +58,23 @@ export default function mount(params) {
   }
 
   const APPROVER = { manager: '部门经理', finance: '财务', executive: '企业负责人' };
+
+  function expenseDetail(r) {
+    return el('section', { class: 'card purchase-detail' }, el('h2', {}, '费用明细'),
+      r.expense.items.map((item, i) => el('div', { class: 'purchase-row' },
+        el('div', { class: 'purchase-line' },
+          el('strong', {}, (i + 1) + ' · ' + TEXT.category[item.category] + ' · ' + item.incurred_on),
+          el('strong', {}, item.amount + ' 元')),
+        el('div', { class: 'expense-purpose' }, item.purpose),
+        item.no_receipt && el('div', { class: 'purchase-alert' },
+          el('strong', {}, '无票支出'), el('div', {}, item.exception_reason || '待补充无票原因')),
+        !item.no_receipt && !item.receipts.length && el('div', { class: 'muted' }, '待关联票据'),
+        item.receipts.map((t) => {
+          const file = r.attachments.find((f) => f.id === t.attachment_id);
+          return el('div', {}, t.number && el('small', {}, '票据号码 ' + t.number),
+            file && fileList(r.id, [file]));
+        }))));
+  }
 
   function purchaseDetail(r) {
     const p = r.purchase;
@@ -167,6 +193,9 @@ export default function mount(params) {
   function render(r) {
     current = r;
     const evidence = new Set(r.purchase?.quotes.map((q) => q.attachment_id));
+    for (const item of r.expense?.items || []) {
+      for (const receipt of item.receipts) evidence.add(receipt.attachment_id);
+    }
     const otherFiles = r.attachments.filter((f) => !evidence.has(f.id));
     box.replaceChildren(
       el('div', { class: 'toolbar' },
@@ -176,9 +205,10 @@ export default function mount(params) {
         ? [el('a', { href: 'detail.html?id=' + r.source_request_id }, '查看原申请 #' + r.source_request_id)] : []),
       flowBar(r),
       el('div', { class: 'card' }, infoList(r)),
+      ...(r.expense ? [expenseDetail(r)] : []),
       ...(r.purchase ? [purchaseDetail(r)] : []),
       ...(otherFiles.length ? [el('section', { class: 'card' },
-        el('h2', {}, r.purchase ? '补充附件' : '附件'), fileList(r.id, otherFiles))] : []),
+        el('h2', {}, r.purchase || r.expense ? '补充附件' : '附件'), fileList(r.id, otherFiles))] : []),
       el('h2', {}, '审批记录'),
       el('div', { class: 'table-wrap' }, historyTable(r)),
       ...actionArea(r), // 返回的是数组，要展开；直接传数组会被当成文字显示
@@ -201,7 +231,7 @@ export default function mount(params) {
       return;
     }
     const form = document.getElementById('decision-form');
-    if (err.status === 422 && !form && current?.purchase && err.fields) {
+    if (err.status === 422 && !form && (current?.purchase || current?.expense) && err.fields) {
       showMessage('请修改草稿后提交。' + Object.values(err.fields).join('。'));
       setBusy(false);
       return;
