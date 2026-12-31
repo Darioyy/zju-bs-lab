@@ -2,6 +2,7 @@ from uuid import UUID
 
 from psycopg import Connection, sql
 
+from ..schemas import DateRange, ListQuery
 from . import attachments, expenses, purchases
 
 # 单据加上申请人姓名、部门名和部门经理，权限判断要用 manager_id
@@ -84,16 +85,6 @@ def copy_application(conn: Connection, req: dict, department_id: int) -> tuple[i
     return row["id"], file_ids
 
 
-def list_by_applicant(conn: Connection, applicant_id: int, status: str | None) -> list[dict]:
-    query = SELECT_REQUEST + "WHERE r.applicant_id = %s"
-    params: list = [applicant_id]
-    if status:
-        query += " AND r.status = %s"
-        params.append(status)
-    query += " ORDER BY r.updated_at DESC"
-    return conn.execute(query, params).fetchall()
-
-
 # 列表和数量共用同一个实际审批人条件。
 TODO_WHERE = """
     WHERE r.status = 'pending' AND r.applicant_id <> %(uid)s
@@ -102,11 +93,58 @@ TODO_WHERE = """
 """
 
 
-def list_todo(conn: Connection, user: dict) -> list[dict]:
-    """待 user 审批的单子。"""
-    return conn.execute(
-        SELECT_REQUEST + TODO_WHERE + "ORDER BY r.submitted_at", {"uid": user["id"]}
-    ).fetchall()
+def date_conditions(dates: DateRange) -> str:
+    """起止两天均包含。草稿按创建时间，其余按提交时间，时区独立于连接设置。"""
+    stamp = "COALESCE(r.submitted_at, r.created_at)"
+    conditions = ""
+    if dates.start:
+        conditions += f" AND {stamp} >= (%(start)s::timestamp AT TIME ZONE 'Asia/Shanghai')"
+    if dates.end:
+        conditions += f" AND {stamp} < ((%(end)s::date + 1)::timestamp AT TIME ZONE 'Asia/Shanghai')"
+    return conditions
+
+
+def list_page(conn: Connection, uid: int, scope: str, query: ListQuery) -> tuple[list[dict], int]:
+    """三种列表共用筛选条件和稳定排序。列表范围由路由指定。"""
+    columns = COLUMNS
+    if scope == "mine":
+        source = FROM + " WHERE r.applicant_id = %(uid)s"
+        order = "updated_at DESC, id DESC"
+    elif scope == "todo":
+        source = FROM + TODO_WHERE
+        order = "submitted_at, id"
+    elif scope == "done":
+        columns += ", a.decision AS my_decision, a.created_at AS my_decided_at"
+        source = FROM + """
+            JOIN LATERAL (
+                SELECT decision, created_at FROM approvals
+                WHERE request_id = r.id AND approver_id = %(uid)s
+                ORDER BY created_at DESC, id DESC LIMIT 1
+            ) a ON true WHERE true
+        """
+        order = "my_decided_at DESC, id DESC"
+    else:
+        raise ValueError("未知列表")
+    source += date_conditions(query)
+    if query.status:
+        source += " AND r.status = %(status)s"
+    if query.type:
+        source += " AND r.type = %(type)s"
+    if query.q:
+        source += """
+            AND (strpos(lower(r.title), lower(%(q)s)) > 0
+                OR strpos(lower(u.display_name), lower(%(q)s)) > 0
+                OR r.id::text = %(number)s)
+        """
+    params = dict(query.model_dump(), uid=uid, offset=query.offset, number=query.q.removeprefix("#"))
+    # 总数和当前页在同一次查询中计算，越界页也能返回正确总数。
+    rows = conn.execute(f"""
+        WITH filtered AS (SELECT {columns} {source}),
+        page AS (SELECT * FROM filtered ORDER BY {order} LIMIT %(size)s OFFSET %(offset)s)
+        SELECT * FROM (SELECT count(*) AS total FROM filtered) totals
+        LEFT JOIN page ON true ORDER BY {order}
+    """, params).fetchall()
+    return [row for row in rows if row["id"] is not None], rows[0]["total"]
 
 
 def count_todo(conn: Connection, user: dict) -> int:
@@ -120,24 +158,6 @@ def count_todo(conn: Connection, user: dict) -> int:
         {"uid": user["id"]},
     ).fetchone()
     return row["n"]
-
-
-def list_done(conn: Connection, user_id: int) -> list[dict]:
-    """按本人的最后一次审批时间倒序，每个申请编号一行，原件和副本分别显示。"""
-    return conn.execute(
-        """
-        SELECT * FROM (
-            SELECT DISTINCT ON (r.id)""" + COLUMNS + """,
-                   a.decision AS my_decision, a.created_at AS my_decided_at
-            """ + FROM + """
-            JOIN approvals a ON a.request_id = r.id
-            WHERE a.approver_id = %s
-            ORDER BY r.id, a.created_at DESC, a.id DESC
-        ) done
-        ORDER BY my_decided_at DESC, id DESC
-        """,
-        (user_id,),
-    ).fetchall()
 
 
 def insert(conn: Connection, applicant_id: int, department_id: int,

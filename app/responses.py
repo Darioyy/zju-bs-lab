@@ -13,10 +13,8 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from .schemas import CustomIn, ExpenseIn, PurchaseIn, PurchaseItem, TemplateIn
+from .schemas import CustomIn, ExpenseIn, PurchaseIn, PurchaseItem, RequestType, Status, TemplateIn
 
-RequestType = Literal["leave", "expense", "travel", "purchase", "custom"]
-Status = Literal["draft", "pending", "approved", "rejected", "withdrawn"]
 Role = Literal["staff", "finance", "admin", "executive"]
 
 
@@ -68,6 +66,19 @@ class Inbox(BaseModel):
     items: list[Notice]
     total: int
     unread: int
+
+
+class DepartmentStats(BaseModel):
+    name: str
+    statuses: dict[Status, int]
+    types: dict[RequestType, int]
+    amounts: dict[Literal["expense", "purchase", "travel"], str]
+
+
+class Statistics(BaseModel):
+    mine: dict[Status, int]
+    todo: int
+    department: DepartmentStats | None
 
 
 class HealthOut(BaseModel):

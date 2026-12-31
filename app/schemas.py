@@ -23,6 +23,29 @@ class Page(Strict):
         return (self.page - 1) * self.size
 
 
+RequestType = Literal["leave", "expense", "travel", "purchase", "custom"]
+Status = Literal["draft", "pending", "approved", "rejected", "withdrawn"]
+
+
+class DateRange(Strict):
+    start: date | None = None
+    end: date | None = None
+
+    @field_validator("end")
+    @classmethod
+    def check_dates(cls, end, info):
+        start = info.data.get("start")
+        if start and end and end < start:
+            raise ValueError("结束日期不能早于开始日期")
+        return end
+
+
+class ListQuery(DateRange, Page):
+    type: RequestType | None = None
+    status: Status | None = None
+    q: str = Field(default="", max_length=100, pattern=r"^[^\x00]*$")
+
+
 class InboxQuery(Page):
     unread: bool = False
 
@@ -191,7 +214,7 @@ class RequestBody(Strict):
 
 
 class RequestCreate(RequestBody):
-    type: Literal["leave", "expense", "travel", "purchase", "custom"]
+    type: RequestType
     client_key: UUID
 
 

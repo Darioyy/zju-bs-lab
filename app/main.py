@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import handlers, headers
 from .db import pool
-from .routers import admin, attachments, auth, health, notifications, requests, templates
+from .routers import admin, attachments, auth, health, notifications, requests, statistics, templates
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -55,6 +55,7 @@ app.include_router(attachments.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
 app.include_router(templates.router, prefix="/api")
 app.include_router(notifications.router, prefix="/api")
+app.include_router(statistics.router, prefix="/api")
 app.include_router(health.router, prefix="/api")
 
 # 页面和 js、css。放在最后挂载，/api 开头的请求先被上面的路由接走

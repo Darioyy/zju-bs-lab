@@ -22,26 +22,12 @@ DETAIL_NAME = {"leave": "请假", "expense": "报销", "travel": "差旅", "purc
 
 # 查询 ------------------------------------------------------------------
 
-def list_mine(conn: Connection, user: dict, status: str | None) -> list[dict]:
-    if status and status not in workflow.STATUS_TEXT:
-        raise Invalid({"status": "没有这个状态"})
-    return repo.list_by_applicant(conn, user["id"], status)
-
-
 def expense_links(conn: Connection, user: dict) -> list[dict]:
     return expenses.links(conn, user["id"])
 
 
-def list_todo(conn: Connection, user: dict) -> list[dict]:
-    return repo.list_todo(conn, user)
-
-
 def count_todo(conn: Connection, user: dict) -> int:
     return repo.count_todo(conn, user)
-
-
-def list_done(conn: Connection, user: dict) -> list[dict]:
-    return repo.list_done(conn, user["id"])
 
 
 def get_detail(conn: Connection, user: dict, request_id: int) -> dict:

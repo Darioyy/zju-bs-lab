@@ -1,17 +1,29 @@
-from fastapi import APIRouter
+from typing import Annotated
+
+from fastapi import APIRouter, Query, Response
 
 from ..deps import Conn, CurrentUser
+from ..repositories import requests as repo
 from ..responses import CountOut, DoneSummary, ExpenseLink, IdOut, RequestDetail, RequestSummary, error_docs
-from ..schemas import DecisionIn, RequestCreate, RequestEdit, VersionIn
+from ..schemas import DecisionIn, ListQuery, RequestCreate, RequestEdit, VersionIn
 from ..services import requests as service
 
 router = APIRouter(prefix="/requests", tags=["申请单"], responses=error_docs(401))
 
 
+Filters = Annotated[ListQuery, Query()]
+
+
+def _page(conn, user, scope, query, response):
+    rows, count = repo.list_page(conn, user["id"], scope, query)
+    response.headers["X-Total-Count"] = str(count)
+    return rows
+
+
 @router.get("", response_model=list[RequestSummary], responses=error_docs(422))
-def list_mine(conn: Conn, user: CurrentUser, status: str | None = None):
-    """我的申请，按更新时间倒序，可按状态筛选。"""
-    return service.list_mine(conn, user, status)
+def list_mine(conn: Conn, user: CurrentUser, query: Filters, response: Response):
+    """本人申请，最近更新优先。日期按北京提交日（草稿按创建日），总数见 X-Total-Count。"""
+    return _page(conn, user, "mine", query, response)
 
 
 @router.get("/expense-links", response_model=list[ExpenseLink])
@@ -21,9 +33,9 @@ def expense_links(conn: Conn, user: CurrentUser):
 
 
 @router.get("/todo", response_model=list[RequestSummary])
-def list_todo(conn: Conn, user: CurrentUser):
+def list_todo(conn: Conn, user: CurrentUser, query: Filters, response: Response):
     """待我审批，先提交的排在前面。"""
-    return service.list_todo(conn, user)
+    return _page(conn, user, "todo", query, response)
 
 
 @router.get("/todo/count", response_model=CountOut)
@@ -33,9 +45,9 @@ def count_todo(conn: Conn, user: CurrentUser):
 
 
 @router.get("/done", response_model=list[DoneSummary])
-def list_done(conn: Conn, user: CurrentUser):
+def list_done(conn: Conn, user: CurrentUser, query: Filters, response: Response):
     """我审批过的单子，每张一行，最近审批的排在前面。"""
-    return service.list_done(conn, user)
+    return _page(conn, user, "done", query, response)
 
 
 @router.post("", status_code=201, response_model=IdOut, responses=error_docs(403, 422))
