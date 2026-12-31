@@ -23,7 +23,7 @@ def test_detail_fields(client):
     }
     assert r["attachments"] == [] and r["travel"] is None
     assert r["leave"] is None
-    assert r["expense"]["amount"] == 386.5  # 金额是数字，不是字符串
+    assert r["expense"]["amount"] == "386.50"  # 十进制字符串保留分
     assert set(r["approvals"][0]) == {"round", "step", "decision", "comment", "created_at",
                                       "approver_name", "approver_role"}
 

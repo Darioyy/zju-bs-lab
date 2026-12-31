@@ -28,10 +28,33 @@ class LeaveIn(Strict):
     reason: str = Field(min_length=1, max_length=500)
 
 
-class ExpenseIn(Strict):
-    category: Literal["travel", "office", "meal", "other"]
+class Receipt(Strict):
+    attachment_id: int = Field(strict=True, gt=0, le=2147483647)
+    number: str = Field(default="", max_length=80)
+
+
+class ExpenseItem(Strict):
+    category: Literal["transport", "lodging", "meal", "office", "other"]
+    incurred_on: date
+    purpose: str = Field(min_length=1, max_length=500)
     amount: Decimal = Field(gt=0, le=100000, max_digits=12, decimal_places=2)
+    receipts: list[Receipt] = Field(default_factory=list, max_length=10)
+    no_receipt: bool = Field(default=False, strict=True)
+    exception_reason: str = Field(default="", max_length=500)
+
+    @field_validator("incurred_on", mode="before")
+    @classmethod
+    def calendar_date(cls, value):
+        if isinstance(value, date) or isinstance(value, str) and re.fullmatch(r"\d{4}-\d\d-\d\d", value):
+            return value
+        raise ValueError("请填写发生日期")
+
+
+class ExpenseIn(Strict):
     reason: str = Field(min_length=1, max_length=500)
+    notes: str = Field(default="", max_length=500)
+    linked_request_id: int | None = Field(default=None, strict=True, gt=0, le=2147483647)
+    items: list[ExpenseItem] = Field(min_length=1, max_length=100)
 
 
 class TravelIn(Strict):

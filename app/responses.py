@@ -4,7 +4,7 @@
 1. 按这里的字段过滤返回值，没写的字段（例如 client_key、password_hash）不会发给前端；
 2. 把结构写进 /docs，看接口文档就知道每个接口返回什么。
 
-原有请假天数和报销金额返回 JSON 数字，差旅预算返回精确的十进制字符串。日期时间按 ISO 8601 输出。
+请假天数返回 JSON 数字，各类金额返回精确的十进制字符串。日期时间按 ISO 8601 输出。
 """
 
 from datetime import date, datetime
@@ -13,7 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from .schemas import PurchaseIn, PurchaseItem
+from .schemas import ExpenseIn, PurchaseIn, PurchaseItem
 
 RequestType = Literal["leave", "expense", "travel", "purchase"]
 Status = Literal["draft", "pending", "approved", "rejected", "withdrawn"]
@@ -111,10 +111,23 @@ class LeaveOut(BaseModel):
     reason: str
 
 
-class ExpenseOut(BaseModel):
-    category: Literal["travel", "office", "meal", "other"]
-    amount: float
-    reason: str
+class ExpenseLink(BaseModel):
+    id: int
+    type: Literal["travel", "purchase"]
+    title: str
+    budget: Decimal
+    origin: str | None
+    destination: str | None
+    start_at: datetime | None
+    end_at: datetime | None
+    days: int | None
+    purpose: str
+    arrival_date: date | None
+
+
+class ExpenseOut(ExpenseIn):
+    amount: Decimal
+    linked: ExpenseLink | None
 
 
 class TravelOut(BaseModel):

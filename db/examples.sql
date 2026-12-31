@@ -30,10 +30,11 @@ ORDER BY r.submitted_at;
 -- 单据详情：主表 + 明细 + 审批历史
 \set rid 2
 
-SELECT r.*, e.category, e.amount, e.reason
+SELECT r.*, e.reason, i.*, sum(i.amount) OVER () AS total
 FROM requests r
 JOIN expense_details e ON e.request_id = r.id
-WHERE r.id = :rid;
+JOIN expense_items i ON i.request_id = r.id
+WHERE r.id = :rid ORDER BY i.position;
 
 SELECT a.round, a.step, s.approver_name AS approver, a.decision, a.comment, a.created_at
 FROM approvals a

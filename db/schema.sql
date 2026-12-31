@@ -3,7 +3,7 @@
 -- 用法：psql -U postgres -d approval -f db/schema.sql
 -- 会先删掉同名的表再重建，表里原有的数据全部丢失，只在开发时用。
 
-DROP TABLE IF EXISTS purchase_quotes, purchase_items, purchase_details,
+DROP TABLE IF EXISTS expense_receipts, expense_items, purchase_quotes, purchase_items, purchase_details,
                      admin_audit, request_steps, approvals, attachments, travel_details,
                      expense_details, leave_details, requests, sessions,
                      login_failures, users, departments CASCADE;
@@ -204,16 +204,34 @@ CREATE TABLE travel_details (
 );
 
 CREATE TABLE expense_details (
-    request_id  integer PRIMARY KEY REFERENCES requests (id) ON DELETE CASCADE,
-    category    varchar(10) NOT NULL,
-    amount      numeric(12, 2) NOT NULL,
-    reason      text NOT NULL,
-
-    CHECK (category IN ('travel', 'office', 'meal', 'other')),
-    CHECK (amount > 0 AND amount <= 100000),
-    CHECK (char_length(btrim(reason)) BETWEEN 1 AND 500)
+    request_id integer PRIMARY KEY REFERENCES requests(id) ON DELETE CASCADE,
+    reason varchar(500) NOT NULL CHECK (length(btrim(reason)) > 0),
+    notes varchar(500) NOT NULL DEFAULT '',
+    linked_request_id integer REFERENCES requests(id) CHECK (linked_request_id <> request_id)
 );
 
+CREATE TABLE expense_items (
+    request_id integer NOT NULL REFERENCES expense_details(request_id) ON DELETE CASCADE,
+    position smallint NOT NULL CHECK (position BETWEEN 1 AND 100),
+    category text NOT NULL CHECK (category IN ('transport', 'lodging', 'meal', 'office', 'other')),
+    incurred_on date NOT NULL,
+    purpose varchar(500) NOT NULL CHECK (length(btrim(purpose)) > 0),
+    amount numeric(12,2) NOT NULL CHECK (amount > 0 AND amount <= 100000),
+    no_receipt boolean NOT NULL,
+    exception_reason varchar(500) NOT NULL,
+    PRIMARY KEY (request_id, position)
+);
+
+-- 删除草稿中的附件时解除绑定，保留费用行。提交时重新核验凭据。
+CREATE TABLE expense_receipts (
+    request_id integer NOT NULL,
+    position smallint NOT NULL,
+    attachment_id integer NOT NULL,
+    number varchar(80) NOT NULL,
+    PRIMARY KEY (request_id, attachment_id),
+    FOREIGN KEY (request_id, position) REFERENCES expense_items ON DELETE CASCADE,
+    FOREIGN KEY (request_id, attachment_id) REFERENCES attachments(request_id, id) ON DELETE CASCADE
+);
 
 -- 提交时冻结路径。由 current_step 和节点推导待办。
 CREATE TABLE request_steps (

@@ -2,7 +2,7 @@ from uuid import UUID
 
 from psycopg import Connection, sql
 
-from . import attachments, purchases
+from . import attachments, expenses, purchases
 
 # 单据加上申请人姓名、部门名和部门经理，权限判断要用 manager_id
 COLUMNS = """
@@ -79,11 +79,8 @@ def copy_application(conn: Connection, req: dict, department_id: int) -> int:
             SELECT %s, origin, destination, start_at, end_at, purpose, companions, transport, budget
             FROM travel_details WHERE request_id = %s
         """, (row["id"], req["id"]))
-    else:
-        conn.execute("""
-            INSERT INTO expense_details(request_id, category, amount, reason)
-            SELECT %s, category, amount, reason FROM expense_details WHERE request_id = %s
-        """, (row["id"], req["id"]))
+    elif req["type"] == "expense":
+        expenses.copy(conn, req["id"], row["id"], file_ids)
     return row["id"]
 
 
@@ -212,18 +209,6 @@ def save_leave(conn: Connection, request_id: int, leave) -> None:
     )
 
 
-def save_expense(conn: Connection, request_id: int, expense) -> None:
-    conn.execute(
-        """
-        INSERT INTO expense_details (request_id, category, amount, reason)
-        VALUES (%s, %s, %s, %s)
-        ON CONFLICT (request_id) DO UPDATE
-        SET category = EXCLUDED.category, amount = EXCLUDED.amount, reason = EXCLUDED.reason
-        """,
-        (request_id, expense.category, expense.amount, expense.reason),
-    )
-
-
 def save_travel(conn: Connection, request_id: int, travel) -> None:
     conn.execute("""
         INSERT INTO travel_details(request_id, origin, destination, start_at, end_at,
@@ -248,12 +233,5 @@ def get_travel(conn: Connection, request_id: int) -> dict | None:
 def get_leave(conn: Connection, request_id: int) -> dict | None:
     return conn.execute(
         "SELECT kind, start_date, end_date, days, reason FROM leave_details WHERE request_id = %s",
-        (request_id,),
-    ).fetchone()
-
-
-def get_expense(conn: Connection, request_id: int) -> dict | None:
-    return conn.execute(
-        "SELECT category, amount, reason FROM expense_details WHERE request_id = %s",
         (request_id,),
     ).fetchone()

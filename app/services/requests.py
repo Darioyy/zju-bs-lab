@@ -11,10 +11,10 @@ from psycopg import Connection
 
 from .. import validation, workflow
 from ..errors import Conflict, Forbidden, Invalid, NotFound
-from ..repositories import approvals, attachments, purchases
+from ..repositories import approvals, attachments, expenses, purchases
 from ..repositories import requests as repo
 from ..schemas import RequestBody, RequestCreate, RequestEdit
-from . import purchase
+from . import expense, purchase
 
 DETAIL_NAME = {"leave": "请假", "expense": "报销", "travel": "差旅", "purchase": "采购"}
 
@@ -25,6 +25,10 @@ def list_mine(conn: Connection, user: dict, status: str | None) -> list[dict]:
     if status and status not in workflow.STATUS_TEXT:
         raise Invalid({"status": "没有这个状态"})
     return repo.list_by_applicant(conn, user["id"], status)
+
+
+def expense_links(conn: Connection, user: dict) -> list[dict]:
+    return expenses.links(conn, user["id"])
 
 
 def list_todo(conn: Connection, user: dict) -> list[dict]:
@@ -41,7 +45,7 @@ def list_done(conn: Connection, user: dict) -> list[dict]:
 
 def get_detail(conn: Connection, user: dict, request_id: int) -> dict:
     req = load_visible(conn, user, request_id)
-    getter = {"leave": repo.get_leave, "expense": repo.get_expense, "travel": repo.get_travel,
+    getter = {"leave": repo.get_leave, "expense": expenses.get, "travel": repo.get_travel,
               "purchase": purchases.get}
     req[req["type"]] = getter[req["type"]](conn, request_id)
     req["approvals"] = approvals.list_by_request(conn, request_id)
@@ -118,6 +122,8 @@ def change_status(conn: Connection, user: dict, request_id: int,
             if action == "submit":
                 if req["type"] == "purchase":
                     purchase.validate_submission(conn, request_id)
+                if req["type"] == "expense":
+                    expense.validate_submission(conn, request_id)
                 _freeze_steps(conn, req)
     return get_detail(conn, user, request_id)
 
@@ -217,5 +223,9 @@ def _save_body(conn: Connection, request_id: int, type_: str, data: RequestBody)
         purchase.check_files(conn, request_id, data.purchase.quotes)
         purchases.save(conn, request_id, data.purchase)
         return
-    saver = {"leave": repo.save_leave, "expense": repo.save_expense, "travel": repo.save_travel}
+    if type_ == "expense":
+        expense.validate(conn, request_id, data.expense)
+        expenses.save(conn, request_id, data.expense)
+        return
+    saver = {"leave": repo.save_leave, "travel": repo.save_travel}
     saver[type_](conn, request_id, getattr(data, type_))

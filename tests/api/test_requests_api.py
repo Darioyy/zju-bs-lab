@@ -17,7 +17,9 @@ LEAVE = {
 EXPENSE = {
     "type": "expense",
     "title": "打车",
-    "expense": {"category": "travel", "amount": "56.50", "reason": "见客户"},
+    "expense": {"reason": "见客户", "items": [
+        {"category": "transport", "amount": "56.50", "incurred_on": "2026-10-02",
+         "purpose": "打车", "no_receipt": True, "exception_reason": "司机未提供票据"}]},
 }
 
 
@@ -43,7 +45,7 @@ def act(c, request_id, action, **body):
 def fields(r):
     """422 响应里出错的字段，例如 {"leave.end_date", ...}。"""
     assert r.status_code == 422, r.text
-    return {".".join(e["loc"][1:]) for e in r.json()["detail"]}
+    return {".".join(map(str, e["loc"][1:])) for e in r.json()["detail"]}
 
 
 # 登录 ------------------------------------------------------------------
@@ -166,7 +168,8 @@ def test_edit_and_delete_draft(client):
     d = detail(chenjie, 6)
     assert set(d["actions"]) == {"edit", "delete", "submit"}
     body = {"title": "显示器支架", "version": d["version"],
-            "expense": {"category": "office", "amount": "99", "reason": "工位太矮"}}
+            "expense": {"reason": "工位太矮", "items": [
+                {"category": "office", "incurred_on": "2026-10-08", "purpose": "支架", "amount": "99"}]}}
     r = chenjie.put("/api/requests/6", json=body)
     assert r.status_code == 200
     assert float(r.json()["expense"]["amount"]) == 99
@@ -312,8 +315,8 @@ def test_expense_validation(client):
     c = client("chenjie")
     for amount in ["0", "-1", "1.234", "100000.01", "abc"]:
         bad = {**EXPENSE, "client_key": str(uuid.uuid4()),
-               "expense": {**EXPENSE["expense"], "amount": amount}}
-        assert fields(c.post("/api/requests", json=bad)) == {"expense.amount"}, amount
+               "expense": {"reason": "见客户", "items": [dict(EXPENSE["expense"]["items"][0], amount=amount)]}}
+        assert fields(c.post("/api/requests", json=bad)) == {"expense.items.0.amount"}, amount
 
 
 def test_body_must_match_type(client):
@@ -406,7 +409,8 @@ def test_concurrent_edit(client):
     chenjie = client("chenjie")
     version = detail(chenjie, 6)["version"]
     body = {"title": "支架", "version": version,
-            "expense": {"category": "office", "amount": "129", "reason": "工位太矮"}}
+            "expense": {"reason": "工位太矮", "items": [
+                {"category": "office", "incurred_on": "2026-10-08", "purpose": "支架", "amount": "129"}]}}
     assert chenjie.put("/api/requests/6", json=body).status_code == 200
     r = chenjie.put("/api/requests/6", json={**body, "title": "支架2"})
     assert r.status_code == 409

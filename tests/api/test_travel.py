@@ -28,7 +28,8 @@ def test_travel_flow(client):
     assert draft["travel"]["days"] == 2 and draft["travel"]["budget"] == "1200.30"
     edit = {"version": draft["version"], "title": "跨年出差",
             "travel": {**TRIP, "start_at": "2026-12-31T23:55"}}
-    assert c.put(path, json={**edit, "expense": {"category": "meal", "reason": "x", "amount": 2}}).status_code == 422
+    assert c.put(path, json={**edit, "expense": {"reason": "x", "items": [
+        dict(category="meal", purpose="餐费", amount=2, incurred_on="2026-12-31")]}}).status_code == 422
     assert c.put(path, json=edit).json()["travel"]["days"] == 3
     pending = action(c, upload(c, path).json(), "submit")
     assert [s["approver_name"] for s in pending["steps"]] == ["张伟", "王芳"]

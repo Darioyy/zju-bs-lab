@@ -29,8 +29,8 @@ CASES = [
     # 结束日期早于开始日期
     ("UPDATE leave_details SET end_date = '2026-10-11' WHERE request_id = 1", errors.CheckViolation),
     # 报销金额超过上限、不是正数
-    ("UPDATE expense_details SET amount = 100000.01 WHERE request_id = 2", errors.CheckViolation),
-    ("UPDATE expense_details SET amount = 0 WHERE request_id = 2", errors.CheckViolation),
+    ("UPDATE expense_items SET amount = 100000.01 WHERE request_id = 2", errors.CheckViolation),
+    ("UPDATE expense_items SET amount = 0 WHERE request_id = 2", errors.CheckViolation),
     # 标题全是空格
     ("UPDATE requests SET title = '   ' WHERE id = 1", errors.CheckViolation),
     # 普通员工必须有部门

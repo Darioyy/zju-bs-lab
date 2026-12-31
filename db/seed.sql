@@ -54,10 +54,16 @@ INSERT INTO leave_details (request_id, kind, start_date, end_date, days, reason)
     (4, 'sick',     '2026-09-28', '2026-09-28', 1,   '发烧，已去医院'),
     (5, 'annual',   '2026-10-20', '2026-10-22', 2.5, '回老家，22 日下午回来上班');
 
-INSERT INTO expense_details (request_id, category, amount, reason) VALUES
-    (2, 'travel', 386.50, '10 月 3 日到 5 日去杭州见客户，高铁往返'),
-    (3, 'meal',   2680.00, '招待客户晚餐'),
-    (6, 'office', 129.00, '工位显示器太矮，买个支架');
+INSERT INTO expense_details (request_id, reason) VALUES
+    (2, '10 月 3 日到 5 日去杭州见客户，高铁往返'),
+    (3, '招待客户晚餐'),
+    (6, '工位显示器太矮，买个支架');
+
+INSERT INTO expense_items (request_id, position, category, incurred_on, purpose, amount, no_receipt, exception_reason) VALUES
+    (2, 1, 'transport', '2026-10-03', '去杭州见客户', 193.25, true, '去程纸质凭证遗失'),
+    (2, 2, 'transport', '2026-10-05', '返回公司', 193.25, true, '返程纸质凭证遗失'),
+    (3, 1, 'meal', '2026-10-05', '客户晚餐', 2680.00, true, '餐馆未提供发票'),
+    (6, 1, 'office', '2026-10-08', '显示器支架', 129.00, true, '商家无法补开发票');
 
 INSERT INTO request_steps (request_id, step, approver, approver_id, approver_name, approver_role, rule)
 SELECT s.rid, s.step, s.kind, u.id, u.display_name, u.role, '顺序审批 v1 · ' || s.kind

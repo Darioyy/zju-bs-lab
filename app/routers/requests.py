@@ -1,7 +1,7 @@
 from fastapi import APIRouter
 
 from ..deps import Conn, CurrentUser
-from ..responses import CountOut, DoneSummary, IdOut, RequestDetail, RequestSummary, error_docs
+from ..responses import CountOut, DoneSummary, ExpenseLink, IdOut, RequestDetail, RequestSummary, error_docs
 from ..schemas import DecisionIn, RequestCreate, RequestEdit, VersionIn
 from ..services import requests as service
 
@@ -12,6 +12,12 @@ router = APIRouter(prefix="/requests", tags=["申请单"], responses=error_docs(
 def list_mine(conn: Conn, user: CurrentUser, status: str | None = None):
     """我的申请，按更新时间倒序，可按状态筛选。"""
     return service.list_mine(conn, user, status)
+
+
+@router.get("/expense-links", response_model=list[ExpenseLink])
+def expense_links(conn: Conn, user: CurrentUser):
+    """本人已批准的差旅、采购摘要。"""
+    return service.expense_links(conn, user)
 
 
 @router.get("/todo", response_model=list[RequestSummary])

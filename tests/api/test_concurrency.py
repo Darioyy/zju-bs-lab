@@ -11,7 +11,9 @@ import uuid
 EXPENSE = {
     "type": "expense",
     "title": "打车",
-    "expense": {"category": "travel", "amount": "56.50", "reason": "见客户"},
+    "expense": {"reason": "见客户", "items": [
+        {"category": "transport", "amount": "56.50", "incurred_on": "2026-10-02",
+         "purpose": "打车", "no_receipt": True, "exception_reason": "司机未提供票据"}]},
 }
 
 
