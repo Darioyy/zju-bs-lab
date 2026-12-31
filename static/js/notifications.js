@@ -39,18 +39,32 @@ export default async function mount(params) {
   }
   try {
     await initPage();
-    const data = await api('GET', '/notifications?' + params);
-    setUnreadCount(data.unread);
-    document.querySelector('[data-view="unread"]').textContent = '未读 ' + data.unread;
-    document.getElementById('notices').replaceChildren(...data.items.map(notice));
-    const empty = document.getElementById('empty');
-    empty.hidden = data.items.length > 0;
-    if (!data.items.length && Number(params.get('page')) > 1) {
-      empty.append(el('a', { href: pageLink(params, 1) }, '本页已空，返回第一页'));
-    } else {
-      empty.textContent = unread ? '没有未读通知' : '还没有通知';
+    const signal = pageRequests.signal;
+    let signature;
+    function draw(data) {
+      const key = JSON.stringify(data);
+      if (key === signature || signal.aborted) return;
+      signature = key;
+      setUnreadCount(data.unread);
+      document.querySelector('[data-view="unread"]').textContent = '未读 ' + data.unread;
+      document.getElementById('notices').replaceChildren(...data.items.map(notice));
+      const empty = document.getElementById('empty');
+      empty.hidden = data.items.length > 0;
+      if (!data.items.length && Number(params.get('page')) > 1) {
+        empty.replaceChildren(el('a', { href: pageLink(params, 1) }, '本页已空，返回第一页'));
+      } else {
+        empty.textContent = unread ? '没有未读通知' : '还没有通知';
+      }
+      pager(params, data.total);
     }
-    pager(params, data.total);
+    draw(await api('GET', '/notifications?' + params));
+    document.addEventListener('inboxupdate', (event) => {
+      const { items, total, unread: count } = event.detail;
+      if (!params.size) draw({ items, total, unread: count });
+      else if (document.querySelector('[data-view="unread"]').textContent !== '未读 ' + count) {
+        api('GET', '/notifications?' + params).then(draw).catch(queryError);
+      }
+    }, { signal });
   } catch (err) {
     queryError(err);
   } finally {

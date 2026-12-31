@@ -133,23 +133,6 @@ function showFieldErrors(form, fields) {
   }
 }
 
-// 列表的一行。标题是真正的链接：Tab 键能走到，回车打开；用鼠标点这一行的任何地方也能打开。
-// cells 里的每一项是单元格的内容，已经是 <td> 的原样放进去。href 为 null 时这一行不能点
-function linkRow(href, cells, attrs = {}) {
-  const tds = cells.map((c) => (c instanceof HTMLTableCellElement ? c : el('td', {}, c)));
-  if (!href) return el('tr', attrs, tds);
-  return el('tr', {
-    ...attrs,
-    class: ((attrs.class || '') + ' link').trim(),
-    onclick: (e) => { if (!e.target.closest('a, button')) navigateTo(href); },
-  }, tds);
-}
-
-// 放标题的单元格：窄屏时别的列不折行，只有标题折行
-function titleCell(text, href) {
-  return el('td', { class: 'title' }, href ? el('a', { href }, text) : text);
-}
-
 function statusBadge(status) {
   return el('span', { class: 'badge ' + status }, TEXT.status[status]);
 }
@@ -193,6 +176,8 @@ function loadTodoCount() {
 }
 
 function setUnreadCount(n) {
+  const mobile = document.getElementById('mobile-count');
+  if (mobile) { mobile.textContent = n; mobile.hidden = !n; }
   const badge = document.getElementById('unread-count');
   if (!badge) return;
   badge.textContent = n;
@@ -205,32 +190,100 @@ function loadUnreadCount() {
 
 async function logout() {
   await api('POST', '/logout').catch(() => {});
+  accountChannel?.postMessage('logout');
   location.href = 'login.html';
+}
+
+// 同源标签页共用登录 cookie。换号后立即丢弃旧界面和未完成的请求。
+const accountChannel = 'BroadcastChannel' in window ? new BroadcastChannel('approval-account') : null;
+accountChannel?.addEventListener('message', ({ data }) => {
+  if (!document.getElementById('nav')) return;
+  pageRequests.abort();
+  document.body.replaceChildren();
+  if (data === 'logout') location.replace('login.html');
+  else location.reload();
+});
+
+const icons = {
+  admin:'M3 7h8m4 0h6M3 17h5m4 0h9M11 4v6M12 14v6',
+  done:'M4 12l5 5L20 6',
+  index:'M6 3h12a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2ZM8 8h8M8 12h8M8 16h5',
+  todo:'M9 5H6a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3M9 3h6v4H9zM8 14l3 3 5-6',
+  notifications:'M5 10a7 7 0 0 1 14 0v4l2 3H3l2-3zM10 20q2 3 4 0M12 2v1',
+  statistics:'M4 20V9h4v11zM10 20V4h4v16zM16 20v-7h4v7z',
+  form:'M12 5v14M5 12h14', search:'M18 10.5a7.5 7.5 0 1 1-15 0 7.5 7.5 0 1 1 15 0ZM16 16l5 5',
+  filter:'M3 6h4m4 0h10M3 17h10m4 0h4M11 6a2 2 0 1 1-4 0 2 2 0 1 1 4 0Zm6 11a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+  edit:'m4 16 13-13 4 4-13 13-5 1zM14 6l4 4M14 20h7',
+  back:'M20 12H4m7-7-7 7 7 7',right:'m9 5 7 7-7 7',down:'m5 9 7 7 7-7',
+  close:'M6 6l12 12M6 18 18 6', trash:'M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7',
+  交通:'M6 18h12a2 2 0 0 0 2-2V7q0-4-8-4T4 7v9a2 2 0 0 0 2 2ZM4 11h16M12 4v7M8 15h.1m7.9 0h.1M8 18l-3 3m11-3 3 3',
+  住宿:'M3 19V5m0 10h18v4M3 12h18v3m-9-3V7h6q3 0 3 3v2M10 9a2 2 0 1 1-4 0 2 2 0 1 1 4 0Z',
+  餐饮:'M4 3v6q0 3 3 3t3-3V3M7 3v18m12 0V3q-5 3-5 11h5',
+  办公:'M3 7h18v13H3zM9 7V4h6v3M3 12h18m-9-1v3',
+  其他:'M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z',
+  clip:'m9 13 7-7q3-2 3 2L9 18Q3 22 3 15L14 4q7-5 8 3 0 2-3 5L9 22',
+  menu:'M3 5h18M3 12h18M3 19h18'
+};
+
+function navIcon(key) {
+  const path = icons[key];
+  if (!path) return null;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('width', '18');
+  svg.setAttribute('height', '18');
+  svg.setAttribute('aria-hidden', 'true');
+  const line = document.createElementNS(ns, 'path');
+  line.setAttribute('d', path);
+  line.setAttribute('fill', 'none');
+  line.setAttribute('stroke', 'currentColor');
+  line.setAttribute('stroke-width', '1.6');
+  line.setAttribute('stroke-linejoin', 'round');
+  line.setAttribute('stroke-linecap', 'round');
+  svg.append(line);
+  return svg;
 }
 
 // 取当前用户并画导航栏，没登录会被 api() 带到登录页
 async function initPage() {
   const user = await api('GET', '/me');
   const here = location.pathname.split('/').pop() || 'index.html';
-  const link = (href, ...text) => el('a', { href, class: href === here ? 'active' : null, 'aria-current': href === here ? 'page' : null }, text);
-  // 导航按最新登录用户生成，避免跨账号复用权限。
-  document.getElementById('nav').replaceChildren(...[
-    el('span', { class: 'brand' }, '审批系统'),
-    link('index.html', '我的申请'),
-    link('todo.html', '待我审批', el('span', { id: 'todo-count', class: 'count', hidden: true })),
-    user.department_id !== null && link('form.html', '新建申请'),
-    link('notifications.html', '通知', el('span', { id: 'unread-count', class: 'count', hidden: true })),
-    link('statistics.html', '统计'),
-    user.role === 'admin' && link('admin.html', '管理'),
-    // 姓名和退出放在一起，窄屏折行时一起换到第二行
-    el('span', { class: 'account' },
-      el('span', { class: 'who' }, user.display_name),
-      link('password.html', '个人信息'),
-      el('button', { class: 'link', onclick: logout }, '退出')),
-  ].filter(Boolean));
-  // 筛选结果和分页长度都不能代替全量待办数。
-  loadTodoCount();
-  if (here !== 'notifications.html') loadUnreadCount();
+  const signal = pageRequests.signal;
+  const nav = document.getElementById('nav');
+  const link = (key, label, count) => {
+    const href = key + '.html';
+    const active = here === href;
+    return el('a', { href, class: active ? 'active' : null, 'aria-current': active ? 'page' : null },
+      navIcon(key), el('span', {}, label), count && el('b', { id: count, class: 'count', hidden: true }));
+  };
+  const panel = el('nav', { id: 'rail', 'aria-label': '工作区' },
+    el('div', { class: 'brand' }, el('img', { src: 'icon.svg', alt: '' }), el('span', {}, '审批系统')),
+    user.department_id !== null && link('form', '新建申请'),
+    link('index', '我的申请'), link('todo', '待我审批', 'todo-count'),
+    link('notifications', '通知', 'unread-count'), link('statistics', '统计'),
+    user.role === 'admin' && link('admin', '管理'),
+    el('div', { class: 'account' },
+      el('a', { href: 'password.html', 'aria-label': '个人信息' },
+        el('b', {}, Array.from(user.display_name)[0]),
+        el('span', {}, user.display_name, el('small', {}, user.department_name || '系统管理'))),
+      el('div', {}, el('a', { href: 'password.html' }, '个人信息'),
+        el('button', { class: 'link', onclick: logout }, '退出'))));
+  const mobile = matchMedia('(max-width: 860px)');
+  const sync = () => {
+    if (mobile.matches) panel.setAttribute('popover', 'auto');
+    else panel.removeAttribute('popover');
+  };
+  sync();
+  mobile.addEventListener('change', sync, { signal });
+  nav.replaceChildren(el('button', { popovertarget: 'rail', 'aria-label': '导航' }, navIcon('menu')),
+    el('span', {}, '审批系统'), el('a', { href: 'notifications.html', 'aria-label': '通知' },
+      navIcon('notifications'), el('b', { id: 'mobile-count', hidden: true })), panel);
+  import('./updates.js').then(({ watch }) => {
+    if (!signal.aborted) watch(user, signal);
+  }).catch(() => {
+    if (!signal.aborted) { loadTodoCount(); loadUnreadCount(); }
+  });
   showFlash();
   return user;
 }

@@ -36,9 +36,15 @@ async function navigateTo(href, mode = 'push') {
       pageRequests.abort();
       pageRequests = new AbortController();
       clearTimeout(messageTimer);
-      if (mode === 'push') history.pushState(null, '', url);
+      if (mode === 'push') {
+        const from = location.pathname + location.search;
+        const list = document.querySelector('.inbox') ? from : history.state?.list;
+        history.pushState(['detail', 'form'].includes(name) ? { list } : null, '', url);
+      }
       renderedUrl = url.href;
       if (page) {
+        document.querySelector('#rail:popover-open')?.hidePopover();
+        document.querySelectorAll('dialog[open]').forEach(dialog => dialog.close());
         document.title = page.title;
         document.querySelector('main').replaceWith(page.querySelector('main'));
         window.scrollTo(0, 0);

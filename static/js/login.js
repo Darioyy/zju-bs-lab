@@ -26,6 +26,7 @@ form.addEventListener('submit', async (event) => {
       username: form.username.value.trim(),
       password: form.password.value,
     });
+    accountChannel?.postMessage('changed');
     location.href = nextPage();
   } catch (err) {
     showMessage(err.message); // 这里的 401 是密码错，要显示出来，不能用 showError
