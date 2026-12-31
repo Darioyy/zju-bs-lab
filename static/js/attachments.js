@@ -50,6 +50,8 @@ export function fileEditor(form) {
   }
 
   function render(uploaded = new Map()) {
+    form.querySelector('#file-count').textContent = '（' + files.length + '）';
+    if (error()) form.querySelector('#attachment-panel').open = true;
     box.replaceChildren(fileList(rid, files, (f) => {
       if (f.id) {
         if (!confirm('保存时移除“' + f.filename + '”？')) return;

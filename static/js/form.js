@@ -27,7 +27,14 @@ export default function mount(params) {
     document.getElementById('travel-fields').hidden = type !== 'travel';
     document.getElementById('purchase-fields').hidden = type !== 'purchase';
     document.getElementById('expense-fields').hidden = type !== 'expense';
-    if (type === 'expense') expense.loadLinks();
+    document.getElementById('expense-total').hidden = type !== 'expense';
+    form.closest('main').classList.toggle('expense-form', type === 'expense');
+    const panel = form.querySelector('#attachment-panel');
+    panel.open = type !== 'expense';
+    if (type === 'expense') {
+      form.querySelector('.ledger').append(panel);
+      expense.loadLinks();
+    } else form.querySelector('.submit-bar').before(panel);
   }
 
   function collect() {
@@ -114,6 +121,19 @@ export default function mount(params) {
     if (requestId !== null) field('type').disabled = true;
   }
 
+  function reveal() {
+    if (requestType() === 'expense') expense.revealError();
+    const error = form.querySelector('.invalid, .error-text:not(:empty)');
+    if (!error) return;
+    const panel = error.closest('details');
+    if (panel) panel.open = true;
+    const dialog = error.closest('dialog');
+    if (dialog && !dialog.open) dialog.showModal();
+    const target = error.matches('.invalid') ? error : error.closest('.purchase-row')?.querySelector('.pickers input');
+    target?.focus({ preventScroll: true });
+    error.scrollIntoView({ block: 'center' });
+  }
+
   async function save(andSubmit) {
     const body = collect();
     const errors = validate(body);
@@ -123,7 +143,7 @@ export default function mount(params) {
     if (files.error()) errors.attachments = files.error();
     showFieldErrors(form, errors);
     if (Object.keys(errors).length > 0) {
-      form.querySelector('.invalid, .error-text:not(:empty)')?.scrollIntoView({ block: 'center' });
+      reveal();
       return;
     }
 
@@ -134,7 +154,7 @@ export default function mount(params) {
       if (requestId === null) {
         const created = await api('POST', '/requests', { ...body, type: requestType(), client_key: clientKey });
         requestId = created.id; // 记下来，提交失败后再点按钮就是修改，不会再新建
-        history.replaceState(null, '', '?id=' + requestId); // 地址栏也带上 id，刷新后还是修改这一张
+        history.replaceState(history.state, '', '?id=' + requestId); // 地址栏也带上 id，刷新后还是修改这一张
         detail = await api('GET', '/requests/' + requestId);
       } else {
         // 新建后紧接着的 GET 失败过，就还没有版本号，先读一次
@@ -154,14 +174,27 @@ export default function mount(params) {
         }
       }
       if (andSubmit) {
+        const duplicates = detail.expense?.duplicate_attachment_ids;
+        if (duplicates?.length) {
+          const names = detail.attachments.filter(f => duplicates.includes(f.id)).map(f => f.filename);
+          if (!confirm('以下票据已在本人其他审批中或已通过的报销单使用：' + names.join('、') +
+              '。草稿已保存，确定继续提交？')) {
+            setBusy(false);
+            showMessage('已保留草稿。请核对重复票据：' + names.join('、'));
+            return;
+          }
+        }
         await api('POST', `/requests/${requestId}/submit`, { version });
       }
       flash(andSubmit ? '已提交，等待审批' : '草稿已保存');
       navigateTo('detail.html?id=' + requestId);
     } catch (err) {
-      if (err.status === 422) showFieldErrors(form, err.fields);
-      showError(err);
       setBusy(false);
+      showError(err);
+      if (err.status === 422) {
+        showFieldErrors(form, err.fields);
+        reveal();
+      }
     }
   }
 
@@ -182,6 +215,18 @@ export default function mount(params) {
       travelDays();
     } else {
       expense.fill(r.expense);
+      const title = document.getElementById('page-title');
+      title.textContent = r.title;
+      const fields = form.querySelector('#expense-fields');
+      const basics = el('dialog', { class: 'draft-info', 'aria-label': '申请信息' },
+        el('h2', {}, '申请信息'), form.querySelector(':scope > .row'), fields.querySelector('.field'),
+        fields.querySelector('.row'), el('button', { class: 'primary', type: 'button', onclick: () => basics.close() }, '完成'));
+      form.prepend(basics);
+      title.before(el('div', { class: 'draft-bar' },
+        el('a', { href: 'detail.html?id=' + r.id }, navIcon('back'), '返回申请'),
+        el('small', {}, '报销草稿 #' + r.id),
+        el('button', { class: 'link', onclick: () => basics.showModal() }, navIcon('edit'), '申请信息')));
+      field('title').addEventListener('input', () => { title.textContent = field('title').value || '填写标题'; });
     }
   }
 
@@ -216,6 +261,7 @@ export default function mount(params) {
     form.inert = false;
   }
 
+  form.addEventListener('submit', e => e.preventDefault());
   field('type').addEventListener('change', switchType);
   field('travel.start_at').addEventListener('input', travelDays);
   field('travel.end_at').addEventListener('input', travelDays);

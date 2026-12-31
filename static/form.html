@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>申请 - 审批系统</title>
-  <link rel="icon" href="icon.svg">
+  <link rel="icon" type="image/svg+xml" sizes="any" href="icon.svg">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -126,12 +126,12 @@
         </div>
         <div class="row">
           <div class="field">
-            <label for="travel-start_at">开始时间（北京时间）</label>
+            <label for="travel-start_at">开始时间</label>
             <input id="travel-start_at" name="travel.start_at" type="datetime-local">
             <div class="error-text" data-error="travel.start_at"></div>
           </div>
           <div class="field">
-            <label for="travel-end_at">结束时间（北京时间）</label>
+            <label for="travel-end_at">结束时间</label>
             <input id="travel-end_at" name="travel.end_at" type="datetime-local">
             <div class="error-text" data-error="travel.end_at"></div>
           </div>
@@ -183,17 +183,23 @@
             <textarea id="expense-notes" name="expense.notes" maxlength="500"></textarea>
           </div>
         </div>
-        <h2>费用明细</h2>
-        <small class="muted">每笔可关联多份票据，同单不可重复。无票时请勾选例外并说明原因。</small>
-        <div id="expense-items"></div>
-        <div class="error-text" data-error="expense.items"></div>
-        <div class="toolbar">
-          <button type="button" id="add-expense">添加费用</button>
-          <output id="expense-total"></output>
+        <div id="expense-origin"></div>
+        <div class="expense-layout">
+          <div class="ledger">
+            <div class="toolbar expense-heading">
+              <h2>费用明细 <small id="expense-count"></small></h2>
+              <button class="link" type="button" id="add-expense">＋ 添加费用</button>
+            </div>
+            <div id="expense-list" role="group" aria-label="选择要编辑的费用"></div>
+          </div>
+          <div id="expense-items"></div>
         </div>
+        <div class="error-text" data-error="expense.items"></div>
       </fieldset>
 
-      <div class="field">
+      <details id="attachment-panel" open>
+        <summary>本单附件 <span id="file-count"></span></summary>
+        <div class="field">
         <label for="attachments">补充附件（可选）</label>
         <input id="attachments" name="attachments" type="file" multiple accept=".png,.jpg,.jpeg,.pdf"
                aria-describedby="file-hint">
@@ -202,9 +208,11 @@
         <div id="files"></div>
         <div id="upload-progress" role="status"></div>
       </div>
-      <div class="buttons">
-        <button type="button" id="submit-btn" class="primary">提交审批</button>
+      </details>
+      <div class="buttons submit-bar">
+        <output id="expense-total" hidden></output>
         <button type="button" id="save-btn">保存草稿</button>
+        <button type="button" id="submit-btn" class="primary">提交审批</button>
       </div>
     </form>
   </main>
