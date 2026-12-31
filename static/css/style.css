@@ -189,7 +189,12 @@ button.link.danger { color: var(--danger); }
 /* 详情页 */
 dl.info { display: grid; grid-template-columns: 90px 1fr; gap: 8px 16px; margin: 0; }
 dl.info dt { color: var(--muted); }
-dl.info dd { margin: 0; white-space: pre-wrap; }
+dl.info dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.file-row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; padding: 10px 0; }
+.file-row + .file-row { border-top: 1px solid var(--line); }
+.file-row > div { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.file-row small { display: block; }
+.row .field { min-width: 0; }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
 .toolbar h1, .toolbar h2 { margin: 0; flex: 1; }
 .toolbar select { width: auto; }

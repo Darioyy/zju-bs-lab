@@ -3,7 +3,7 @@
 -- 用法：psql -U postgres -d approval -f db/schema.sql
 -- 会先删掉同名的表再重建，表里原有的数据全部丢失，只在开发时用。
 
-DROP TABLE IF EXISTS admin_audit, request_steps, approvals, expense_details, leave_details, requests, sessions,
+DROP TABLE IF EXISTS admin_audit, request_steps, approvals, attachments, expense_details, leave_details, requests, sessions,
                      login_failures, users, departments CASCADE;
 
 
@@ -80,7 +80,7 @@ CREATE TABLE login_failures (
 
 
 -- 申请单 ---------------------------------------------------------------
--- 请假和报销共用的部分放这里，各自特有的字段放 leave_details / expense_details
+-- 所有申请共用的部分放这里，各自特有的字段放明细表
 
 CREATE TABLE requests (
     id             serial PRIMARY KEY,
@@ -117,6 +117,19 @@ CREATE TABLE requests (
 CREATE INDEX ON requests (applicant_id, updated_at DESC);  -- 我的申请按更新时间倒序
 -- 待审批列表只查 pending 的单子，用部分索引
 CREATE INDEX ON requests (current_step, department_id) WHERE status = 'pending';
+
+-- 二进制内容跟随数据库卷，文件名只用于展示。详情查询仅读取元数据。
+CREATE TABLE attachments (
+    id serial PRIMARY KEY,
+    request_id integer NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+    filename varchar(180) NOT NULL CHECK (length(filename) > 0),
+    media_type text NOT NULL CHECK (media_type IN ('image/png','image/jpeg','application/pdf')),
+    uploader_id integer NOT NULL REFERENCES users(id),
+    uploaded_at timestamptz NOT NULL DEFAULT now(),
+    content bytea NOT NULL CHECK (octet_length(content) BETWEEN 1 AND 10485760),
+    size integer GENERATED ALWAYS AS (octet_length(content)) STORED
+);
+CREATE INDEX ON attachments (request_id, id);
 
 
 CREATE TABLE leave_details (

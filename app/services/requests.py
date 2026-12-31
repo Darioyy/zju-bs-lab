@@ -11,7 +11,7 @@ from psycopg import Connection
 
 from .. import validation, workflow
 from ..errors import Conflict, Forbidden, Invalid, NotFound
-from ..repositories import approvals
+from ..repositories import approvals, attachments
 from ..repositories import requests as repo
 from ..schemas import RequestBody, RequestCreate, RequestEdit
 
@@ -39,12 +39,13 @@ def list_done(conn: Connection, user: dict) -> list[dict]:
 
 
 def get_detail(conn: Connection, user: dict, request_id: int) -> dict:
-    req = _load(conn, user, request_id)
+    req = load_visible(conn, user, request_id)
     if req["type"] == "leave":
         req["leave"] = repo.get_leave(conn, request_id)
     else:
         req["expense"] = repo.get_expense(conn, request_id)
     req["approvals"] = approvals.list_by_request(conn, request_id)
+    req["attachments"] = attachments.list_metadata(conn, request_id)
     if req["status"] == "draft":
         req["steps"] = [{"step": i, "approver": kind, "approver_name": None}
                         for i, kind in enumerate(workflow.approvers(req), 1)]
@@ -71,7 +72,7 @@ def create(conn: Connection, user: dict, data: RequestCreate) -> int:
 
 
 def update(conn: Connection, user: dict, request_id: int, data: RequestEdit) -> dict:
-    req = _load(conn, user, request_id)
+    req = load_visible(conn, user, request_id)
     workflow.check_status(req, "edit")
     _require_applicant(user, req, "edit")
     _check_body(req["type"], data)
@@ -82,8 +83,16 @@ def update(conn: Connection, user: dict, request_id: int, data: RequestEdit) -> 
     return get_detail(conn, user, request_id)
 
 
+def touch_draft(conn: Connection, user: dict, request_id: int, version: int) -> None:
+    """附件增删在同一事务先更新版本、锁定申请，防止并发提交或超额。"""
+    req = load_visible(conn, user, request_id)
+    workflow.check_status(req, "edit")
+    _require_applicant(user, req, "edit")
+    _save_fields(conn, req, version, {})
+
+
 def delete(conn: Connection, user: dict, request_id: int, version: int) -> None:
-    req = _load(conn, user, request_id)
+    req = load_visible(conn, user, request_id)
     workflow.check_status(req, "delete")
     _require_applicant(user, req, "delete")
     if not repo.delete_draft(conn, request_id, version):
@@ -92,7 +101,7 @@ def delete(conn: Connection, user: dict, request_id: int, version: int) -> None:
 
 def change_status(conn: Connection, user: dict, request_id: int,
                   version: int, action: str) -> dict:
-    req = _load(conn, user, request_id)
+    req = load_visible(conn, user, request_id)
     workflow.check_status(req, action)
     _require_applicant(user, req, action)
     with conn.transaction():
@@ -112,7 +121,7 @@ def change_status(conn: Connection, user: dict, request_id: int,
 def decide(conn: Connection, user: dict, request_id: int,
            version: int, decision: str, comment: str) -> dict:
     """通过或驳回当前这一级。decision 是 "approve" 或 "reject"。"""
-    req = _load(conn, user, request_id)
+    req = load_visible(conn, user, request_id)
     workflow.check_status(req, decision)
     if not workflow.can_approve(user, req):
         if workflow.is_applicant(user, req):
@@ -131,7 +140,7 @@ def decide(conn: Connection, user: dict, request_id: int,
 
 # 内部函数 --------------------------------------------------------------
 
-def _load(conn: Connection, user: dict, request_id: int) -> dict:
+def load_visible(conn: Connection, user: dict, request_id: int) -> dict:
     req = repo.get(conn, request_id)
     if req is None:
         raise NotFound("单据不存在")

@@ -31,7 +31,11 @@ class ApiError extends Error {
 
 async function api(method, path, body) {
   const options = { method, headers: {}, signal: pageRequests.signal };
-  if (body !== undefined) {
+  if (body instanceof File) {
+    options.headers['Content-Type'] = 'application/octet-stream';
+    options.headers['X-Filename'] = encodeURIComponent(body.name);
+    options.body = body;
+  } else if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
   }

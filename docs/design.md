@@ -82,6 +82,8 @@ erDiagram
     users ||--o{ requests : "申请"
     departments ||--o{ requests : "新建时所在部门"
     requests ||--o| leave_details : "请假明细"
+    requests ||--o{ attachments : "补充附件"
+    users ||--o{ attachments : "上传"
     requests ||--o| expense_details : "报销明细"
     requests ||--o{ approvals : "审批记录"
     users ||--o{ approvals : "审批人"
@@ -160,6 +162,8 @@ erDiagram
 - **实际审批人**在提交事务中确定。每一级保存人员编号、姓名、角色和规则。更改部门经理或角色只影响之后提交的申请。
 - **管理审计**与管理变更在同一事务内写入，记录操作者、对象、时间和变更前后字段，排除密码和会话。
 
+- **附件**存入 PostgreSQL 的 `attachments` 表。原始内容用 `bytea`，随数据库卷持久化，备份也须保护附件隐私。申请详情只查询元数据，预览或下载才按申请编号和附件编号读取内容。附件不在静态目录中，文件名不参与路径拼接。删除草稿级联删除附件，复制会占用一份额外的存储空间。
+- **附件接口**以 `/api/requests/{id}/attachments` 为前缀。POST 传二进制正文和按 UTF-8 百分号编码的 `X-Filename`，DELETE 在路径后加 `/{file_id}`。两者均用查询参数 `version`，先在事务内更新草稿版本，再检查限额并写入，失败一起回滚。GET 追加 `/{file_id}/preview` 或 `/{file_id}/download`，复用详情权限。
 - **请假和报销共用 `requests` 表**，各自特有的字段放在明细表里，一对一。状态、版本号、审批记录这些两种单据一样的东西只写一套。
 - **原单与副本**通过 source_request_id 关联。每份终态申请最多有一份直接副本，删除未提交的副本不影响原单、节点或审批历史。
 - **`login_failures` 不引用 `users`**：不存在的用户名也要计数，见 5.5 节。

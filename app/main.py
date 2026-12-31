@@ -9,7 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from . import handlers, headers
 from .db import pool
-from .routers import admin, auth, health, requests
+from .routers import admin, attachments, auth, health, requests
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -51,6 +51,7 @@ def docs():
 
 app.include_router(auth.router, prefix="/api")
 app.include_router(requests.router, prefix="/api")
+app.include_router(attachments.router, prefix="/api")
 app.include_router(admin.router, prefix="/api")
 app.include_router(health.router, prefix="/api")
 

@@ -138,11 +138,22 @@ class StepOut(BaseModel):
 Action = Literal["edit", "delete", "submit", "withdraw", "reopen", "approve", "reject"]
 
 
+class AttachmentOut(BaseModel):
+    id: int
+    filename: str
+    media_type: str
+    size: int
+    uploader_id: int
+    uploader_name: str
+    uploaded_at: datetime
+
+
 class RequestDetail(RequestSummary):
     """单据详情。leave 和 expense 按类型只有一个不是 null。"""
 
     leave: LeaveOut | None = None
     expense: ExpenseOut | None = None
+    attachments: list[AttachmentOut]
     approvals: list[ApprovalOut]  # 所有轮次的审批记录
     source_request_id: int | None
     steps: list[StepOut]

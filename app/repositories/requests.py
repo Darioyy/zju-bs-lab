@@ -72,6 +72,11 @@ def copy_application(conn: Connection, req: dict, department_id: int) -> int:
             INSERT INTO expense_details(request_id, category, amount, reason)
             SELECT %s, category, amount, reason FROM expense_details WHERE request_id = %s
         """, (row["id"], req["id"]))
+    conn.execute("""
+        INSERT INTO attachments(request_id, filename, media_type, uploader_id, uploaded_at, content)
+        SELECT %s, filename, media_type, uploader_id, uploaded_at, content
+        FROM attachments WHERE request_id = %s ORDER BY id
+    """, (row["id"], req["id"]))
     return row["id"]
 
 
@@ -159,17 +164,16 @@ def update_fields(conn: Connection, request_id: int, version: int, changes: dict
 
     版本号对不上（单子已经被别人改过）时一行都不会更新，返回 None。
     """
-    if not changes or not set(changes) <= UPDATABLE:
+    if not set(changes) <= UPDATABLE:
         raise ValueError(f"不能更新这些列：{set(changes) - UPDATABLE}")
-    assignments = sql.SQL(", ").join(
-        sql.SQL("{} = %s").format(sql.Identifier(column)) for column in changes
-    )
+    assignments = [sql.SQL("version = version + 1, updated_at = now()")]
+    assignments.extend(sql.SQL("{} = %s").format(sql.Identifier(column)) for column in changes)
     query = sql.SQL("""
         UPDATE requests
-        SET {}, version = version + 1, updated_at = now()
+        SET {}
         WHERE id = %s AND version = %s
         RETURNING id, version
-    """).format(assignments)
+    """).format(sql.SQL(", ").join(assignments))
     return conn.execute(query, [*changes.values(), request_id, version]).fetchone()
 
 

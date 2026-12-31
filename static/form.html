@@ -85,6 +85,15 @@
         </div>
       </fieldset>
 
+      <div class="field">
+        <label for="attachments">补充附件（可选）</label>
+        <input id="attachments" name="attachments" type="file" multiple accept=".png,.jpg,.jpeg,.pdf"
+               aria-describedby="file-hint">
+        <small id="file-hint" class="muted">保存时上传 JPEG、PNG 或 PDF。每个 ≤ 10 MiB，最多 10 个，合计 ≤ 30 MiB。</small>
+        <div class="error-text" data-error="attachments"></div>
+        <div id="files"></div>
+        <div id="upload-progress" role="status"></div>
+      </div>
       <div class="buttons">
         <button type="button" id="submit-btn" class="primary">提交审批</button>
         <button type="button" id="save-btn">保存草稿</button>

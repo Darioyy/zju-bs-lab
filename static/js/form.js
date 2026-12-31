@@ -1,8 +1,11 @@
+import { fileEditor } from './attachments.js';
+
 export default function mount(params) {
   // 新建和修改共用这一页：form.html 是新建，form.html?id=3 是修改 3 号草稿
 
   const form = document.getElementById('request-form');
   const field = (name) => form.elements[name];
+  const files = fileEditor(form);
 
   let requestId = params.get('id') ? Number(params.get('id')) : null;
   let version = null;
@@ -82,12 +85,14 @@ export default function mount(params) {
   }
 
   function setBusy(busy) {
-    for (const b of form.querySelectorAll('button')) b.disabled = busy;
+    for (const b of form.querySelectorAll('button, input, textarea, select')) b.disabled = busy;
+    if (requestId !== null) field('type').disabled = true;
   }
 
   async function save(andSubmit) {
     const body = collect();
     const errors = validate(body);
+    if (files.error()) errors.attachments = files.error();
     showFieldErrors(form, errors);
     if (Object.keys(errors).length > 0) return;
 
@@ -106,6 +111,7 @@ export default function mount(params) {
         detail = await api('PUT', '/requests/' + requestId, { ...body, version });
       }
       version = detail.version;
+      await files.save(detail, (v) => { version = v; });
       if (andSubmit) {
         await api('POST', `/requests/${requestId}/submit`, { version });
       }
@@ -113,16 +119,13 @@ export default function mount(params) {
       navigateTo('detail.html?id=' + requestId);
     } catch (err) {
       if (err.status === 422) showFieldErrors(form, err.fields);
-      if (err.status === 409 && requestId !== null) {
-        // 草稿已经被改过（比如在另一个标签页提交了），重新读一次版本号
-        api('GET', '/requests/' + requestId).then((d) => { version = d.version; }).catch(() => {});
-      }
       showError(err);
       setBusy(false);
     }
   }
 
   function fill(r) {
+    files.fill(r);
     field('type').value = r.type;
     field('type').disabled = true; // 类型建好后不能改
     field('title').value = r.title;
@@ -138,6 +141,7 @@ export default function mount(params) {
   }
 
   async function init() {
+    setBusy(true);
     const user = await initPage();
     if (user.department_id === null) {
       showMessage('管理员不属于任何部门，不能提交申请');
@@ -149,7 +153,7 @@ export default function mount(params) {
       const r = await api('GET', '/requests/' + requestId);
       if (!r.actions.includes('edit')) {
         showMessage(`这张单据当前是“${TEXT.status[r.status]}”，不能修改`);
-        setBusy(true);
+        return;
       }
       version = r.version;
       fill(r);
@@ -161,6 +165,7 @@ export default function mount(params) {
       field('leave.end_date').value = today;
       fillDays();
     }
+    setBusy(false);
   }
 
   field('type').addEventListener('change', switchType);

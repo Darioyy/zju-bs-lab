@@ -1,3 +1,5 @@
+import { fileList } from './attachments.js';
+
 export default function mount(params) {
   const requestId = params.get('id');
   const box = document.getElementById('detail');
@@ -122,6 +124,8 @@ export default function mount(params) {
         ? [el('a', { href: 'detail.html?id=' + r.source_request_id }, '查看原申请 #' + r.source_request_id)] : []),
       flowBar(r),
       el('div', { class: 'card' }, infoList(r)),
+      r.attachments.length > 0 && el('section', { class: 'card' },
+        el('h2', {}, '附件'), fileList(r.id, r.attachments)),
       el('h2', {}, '审批记录'),
       el('div', { class: 'table-wrap' }, historyTable(r)),
       ...actionArea(r), // 返回的是数组，要展开；直接传数组会被当成文字显示
