@@ -139,8 +139,8 @@ export default function mount(params) {
         el('td', {}, u.pending ? '待确认' : u.is_active ? '在职' : '已停用'),
         el('td', { class: 'ops' },
           u.pending ? el('button', { class: 'primary', onclick: async (event) => {
-            if (!confirm('确认 ' + u.display_name + ' 加入' + u.department_name + '？')) return;
             const button = event.currentTarget;
+            if (!await confirmAction('确认 ' + u.display_name + ' 加入' + u.department_name + '？')) return;
             button.disabled = true;
             try {
               await api('POST', '/admin/users/' + u.id + '/confirm');
@@ -222,7 +222,7 @@ export default function mount(params) {
     }
   }
 
-  function resetPassword() {
+  async function resetPassword() {
     const password = passwordForm.elements.password.value;
     if ([...password].length < 8) {
       showFieldErrors(passwordForm, { password: '至少 8 个字符' });
@@ -231,13 +231,13 @@ export default function mount(params) {
     const question = editingUser.id === me.id
       ? '确定重置自己的密码？重置后要用新密码重新登录。'
       : `确定重置 ${editingUser.display_name} 的密码？`;
-    if (!confirm(question)) return;
+    if (!await confirmAction(question)) return;
     send(passwordForm, 'POST', `/admin/users/${editingUser.id}/password`, { password }, '密码已重置');
   }
 
   async function toggleActive(u, button) {
     const action = u.is_active ? 'deactivate' : 'activate';
-    if (u.is_active && !confirm(`确定停用 ${u.display_name}？停用后不能登录，已登录的也会退出。`)) return;
+    if (u.is_active && !await confirmAction(`确定停用 ${u.display_name}？停用后不能登录，已登录的也会退出。`)) return;
     hideMessage();
     button.disabled = true; // 请求回来之前不能再点；成功后整张表重画，失败时恢复
     try {

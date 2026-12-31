@@ -15,6 +15,25 @@ function roleText(user) {
 
 let pageRequests = new AbortController();
 
+// 窄屏录制只包含页面。确认框留在当前视口，取消、Esc 和切页一律不执行操作。
+function confirmAction(message) {
+  if (!matchMedia('(max-width: 860px), (pointer: coarse)').matches) return confirm(message);
+  const { signal } = pageRequests;
+  return new Promise(resolve => {
+    const dialog = el('dialog', { class: 'confirmation', 'aria-label': '确认操作' },
+      el('p', {}, message),
+      el('div', { class: 'buttons' },
+        el('button', { type: 'button', autofocus: true, onclick: () => dialog.close() }, '取消'),
+        el('button', { type: 'button', class: 'primary', onclick: () => dialog.close('ok') }, '确定')));
+    dialog.onclose = () => {
+      dialog.remove();
+      resolve(!signal.aborted && dialog.returnValue === 'ok');
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 class ApiError extends Error {
   // detail 是一句话，或者是字段错误的列表（422），见后端 handlers.py
   constructor(status, detail) {

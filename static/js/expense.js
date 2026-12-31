@@ -189,8 +189,8 @@ export function expenseEditor(form, files) {
 
   function append(data = {}, activate = true) {
     const card = el('section', { class: 'purchase-row', hidden: true });
-    const remove = el('button', { type: 'button', class: 'link danger', onclick: () => {
-      if (!confirm('确定删除这条费用？已选文件仍保留在下方附件中。')) return;
+    const remove = el('button', { type: 'button', class: 'link danger', onclick: async () => {
+      if (!await confirmAction('确定删除这条费用？已选文件仍保留在下方附件中。')) return;
       const neighbor = card.nextElementSibling || card.previousElementSibling;
       card.remove();
       renumber();
@@ -219,9 +219,9 @@ export function expenseEditor(form, files) {
       proof.hidden = free.checked;
       exception.hidden = !free.checked;
     }
-    free.addEventListener('change', () => {
+    free.addEventListener('change', async () => {
       if (free.checked && card.querySelector('[data-ticket]') &&
-          !confirm('改为无票支出后将解除本行票据关联，文件仍保留在附件中。确定继续？')) {
+          !await confirmAction('改为无票支出后将解除本行票据关联，文件仍保留在附件中。确定继续？')) {
         free.checked = false;
       }
       if (free.checked) {

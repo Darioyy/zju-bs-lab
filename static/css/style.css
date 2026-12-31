@@ -90,7 +90,76 @@ input, select, textarea {
 textarea { min-height: 80px; resize: vertical; }
 input:focus, select:focus, textarea:focus { outline: 1px solid var(--primary); border-color: var(--primary); }
 input:disabled, select:disabled { background: var(--bg); color: var(--muted); }
+
+/* 让选项跟随页面一起缩放，保留原生选择、键盘、校验和事件。 */
+@supports (appearance: base-select) and selector(select::picker(select)) {
+  select, select::picker(select) { appearance: base-select; }
+  select {
+    align-items: center;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  select::picker-icon { color: var(--muted); flex: none; font-size: .8em; }
+  select::picker(select) {
+    box-sizing: border-box;
+    width: anchor-size(width);
+    min-width: 0;
+    max-width: calc(100vw - 16px);
+    max-height: min(20rem, 100% - 8px);
+    position-try-order: most-height;
+    margin-block: 4px;
+    overflow: auto;
+    overscroll-behavior: contain;
+    border: 1px solid var(--control);
+    border-radius: .45rem;
+    background: white;
+    color: var(--text);
+    font: inherit;
+    box-shadow: 0 5px 18px #1923381a;
+  }
+  #request-form select::picker(select) {
+    max-height: min(20rem, 100% - 5rem - env(safe-area-inset-bottom));
+  }
+  select option {
+    min-height: 44px;
+    padding: 8px 12px;
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.45;
+  }
+  select option:checked { background: var(--tint); color: var(--active); font-weight: 540; }
+  select option:is(:hover, :focus-visible) { background: var(--selected); outline-offset: -3px; }
+  select option:disabled { color: var(--muted); }
+}
 .invalid { border-color: var(--danger); }
+.confirmation p { margin: 0; }
+.confirmation .buttons { justify-content: flex-end; }
+.confirmation button { min-width: 5rem; min-height: 44px; }
+
+@media (max-width: 860px), (pointer: coarse) {
+  .has-calendar input::-webkit-calendar-picker-indicator { pointer-events: none; }
+}
+dialog.calendar { width: min(23rem, 96vw); padding: 12px; max-height: 94dvh; overscroll-behavior: contain; }
+.calendar :is(.week, .days) { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); text-align: center; }
+.calendar .week { color: var(--muted); font-size: .875rem; margin-block: 8px; }
+.calendar .buttons { margin: 0; gap: 8px; }
+.calendar .days ~ .buttons { margin-top: 12px; }
+.calendar .buttons:first-child button { font-size: 24px; line-height: 1; }
+.calendar .buttons button { min-width: 44px; }
+.calendar .buttons select { flex: 1; width: auto; padding-inline: 5px; white-space: nowrap; }
+.calendar option { justify-content: center; padding-inline: 4px; white-space: nowrap; }
+.calendar option::checkmark { display: none; }
+.calendar .days button { padding: 0; min-height: 42px; border-color: transparent; color: var(--text); }
+.calendar .days [aria-current] { border-color: var(--brand); }
+.calendar .days [aria-pressed=true] { color: white; background: var(--brand); }
+@media (max-height: 500px) and (min-width: 540px) {
+  dialog.calendar[open] { display: grid; width: min(36rem, 96vw); grid-template-columns: 1fr 14rem; gap: 0 16px; }
+  .calendar .buttons { gap: 4px; }
+  .calendar :is(.week, .days, .buttons:first-child) { grid-column: 1; }
+  .calendar .days ~ .buttons { grid-column: 2; grid-row: 2; align-self: start; }
+  .calendar .days ~ .buttons:last-child { grid-row: 3; flex-wrap: wrap; }
+  .calendar .days button { min-height: 34px; }
+}
 .error-text { color: var(--danger); font-size: .875rem; }
 
 button {
@@ -162,7 +231,7 @@ dl.info dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .purchase-alert { background: #fcf3e2; color: #754300; border-radius: 3px; }
 @media (max-width: 600px) {
   .purchase-row { padding: 12px 0; }
-  :is(#purchase-fields, #expense-fields) input, :is(#purchase-fields, #expense-fields) select, :is(#purchase-fields, #expense-fields) button { min-height: 40px; }
+  :is(#purchase-fields, #expense-fields) input, :is(#purchase-fields, #expense-fields) button { min-height: 40px; }
   :is(#purchase-fields, #expense-fields) input[type="radio"], :is(#purchase-fields, #expense-fields) input[type="checkbox"] { min-height: 0; }
 }
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
@@ -248,7 +317,9 @@ body[aria-busy="true"]::before {
 /* 列表筛选、通知与统计 */
 .query { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; }
 .query label { min-width: 0; font-size: .875rem; color: var(--muted); }
-.query :is(input, select) { display: block; height: 38px; margin-top: 4px; font-size: .9375rem; color: var(--text); }
+.query :is(input, select) { height: 38px; margin-top: 4px; font-size: .9375rem; color: var(--text); }
+.query input { display: block; }
+.query select { padding-block: 4px; }
 .query .keyword { flex: 1 1 170px; }
 .query button { height: 38px; }
 .query a { padding: 8px 4px; }
@@ -306,6 +377,11 @@ td.title { overflow-wrap: anywhere; }
 
 @media(max-width:860px) {
   main:not(.inbox) { margin-block: 1rem; }
+  /* 新建时关联框已显示“独立报销”，给首笔费用留出空间。草稿仍需显示摘要。 */
+  #request-form:not(:has(.draft-info)) #expense-origin .solo { display: none; }
+  .expense-form .expense-layout { margin-top: 6px; }
+  .expense-form .submit-bar { box-shadow: 0 -6px 10px #19233808; }
+  #request-form :is(input,select,textarea,button,summary) { scroll-margin-bottom: 1rem; }
   .buttons { flex-wrap: wrap; }
   .reminder { top: 8px; right: 8px; max-width: calc(100% - 16px); padding: 8px 12px; }
   input:not([type=checkbox],[type=radio]), textarea, select, .query :is(input,select) { font-size: 16px; }

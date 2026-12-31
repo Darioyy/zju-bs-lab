@@ -154,7 +154,7 @@ export function templateManager(done) {
   }
 
   async function toggle(t) {
-    if (t.enabled && !confirm('停用“' + t.name + '”？暂停新申请和草稿提交，已提交的申请继续审批。')) return;
+    if (t.enabled && !await confirmAction('停用“' + t.name + '”？暂停新申请和草稿提交，已提交的申请继续审批。')) return;
     list.inert = true;
     try {
       await api('PUT', path + '/' + t.id + '/status', { version: t.version, enabled: !t.enabled });

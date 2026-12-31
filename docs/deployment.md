@@ -40,7 +40,15 @@ python -m pytest -q
 docker stop approval_v1_check
 ```
 
-浏览器回归另用一套 1.1 的空卷和已安装 Edge 的环境。需安装 Playwright、Pillow。执行 `python tests/browser.py layout rail history custom flow` 会新增模拟单据与账号。其中 `rail` 在开启动画的情况下检查切页期间的侧栏、待办角标及移动端菜单。记下三笔费用的单号，重建同项目的容器并保留卷后运行 `python tests/browser.py persist 单号`。脚本固定使用 127.0.0.1:18753。
+浏览器回归另用一套 1.1 的空卷和已安装 Edge 的环境。需安装 Playwright、Pillow。脚本固定使用 127.0.0.1:18753，会新增模拟单据与账号，运行前确认该端口只指向本地测试服务，不能用远程转发端口。
+
+```powershell
+python tests/browser.py layout pickers rail history custom flow --screens
+```
+
+`pickers` 用模拟关联单验证实际点击、展开位置、选中行像素、键盘和表单联动。393 × 852 档使用 Chromium 设备模拟协议设置 50% 缩放，另测 320 × 568、横屏及桌面。需支持 `base-select` 的 Edge，实测版本为 153。旧浏览器仍使用系统选择器。加 `--screens` 后可在 `.pytest_cache/browser` 复查展开画面。录制前还应在设备工具栏选择相同型号和比例，核对菜单、日期、确认框与底部按钮。
+
+`rail` 在开启动画时检查切页期间的侧栏、待办角标及移动端菜单。仅在验证隔离测试卷的持久性时，记下三笔费用的单号，重建同一测试项目的容器并保留卷后运行 `python tests/browser.py persist 单号`。
 
 ## 2. 配置
 

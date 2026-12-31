@@ -177,7 +177,7 @@ export default function mount(params) {
         const duplicates = detail.expense?.duplicate_attachment_ids;
         if (duplicates?.length) {
           const names = detail.attachments.filter(f => duplicates.includes(f.id)).map(f => f.filename);
-          if (!confirm('以下票据已在本人其他审批中或已通过的报销单使用：' + names.join('、') +
+          if (!await confirmAction('以下票据已在本人其他审批中或已通过的报销单使用：' + names.join('、') +
               '。草稿已保存，确定继续提交？')) {
             setBusy(false);
             showMessage('已保留草稿。请核对重复票据：' + names.join('、'));

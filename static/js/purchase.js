@@ -56,8 +56,8 @@ export function purchaseEditor(form, files) {
   function append(box, data = {}) {
     const item = box === items;
     const card = el('section', { class: 'purchase-row' });
-    const remove = el('button', { type: 'button', class: 'link danger', onclick: () => {
-      if (!confirm('确定删除这条' + (item ? '明细？' : '报价？已选文件仍在下方附件中。'))) return;
+    const remove = el('button', { type: 'button', class: 'link danger', onclick: async () => {
+      if (!await confirmAction('确定删除这条' + (item ? '明细？' : '报价？已选文件仍在下方附件中。'))) return;
       card.remove();
       renumber(box);
       update();

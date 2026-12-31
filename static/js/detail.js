@@ -78,7 +78,7 @@ export default function mount(params) {
     if (action === 'submit' && current.expense?.duplicate_attachment_ids.length) {
       confirmText = '有票据与其他报销单相同，确定继续提交？';
     }
-    if (confirmText && !confirm(confirmText)) return false;
+    if (confirmText && !await confirmAction(confirmText)) return false;
     setBusy(true);
     hideMessage();
     try {
@@ -113,7 +113,7 @@ export default function mount(params) {
   }
 
   async function removeDraft() {
-    if (!confirm('确定删除这张草稿？删除后不能恢复。')) return;
+    if (!await confirmAction('确定删除这张草稿？删除后不能恢复。')) return;
     setBusy(true);
     try {
       await api('DELETE', `/requests/${requestId}?version=${current.version}`);

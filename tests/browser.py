@@ -1,11 +1,12 @@
 """浏览器回归测试，只对本机独立演示卷运行。需要 Edge、Playwright 和 Pillow。
 
 在仓库根目录从独立新卷启动部署版 Compose，仅将 nginx 映射到 127.0.0.1:18753。
-python tests/browser.py layout rail history custom flow
+python tests/browser.py layout pickers rail history custom flow
 脚本写入演示账号、模板和新单据，不清库。默认不留截图，可加 --screens。
 重建容器保留卷后，按 flow 输出的三笔费用单号运行 python tests/browser.py persist 单号。
 """
 
+import json
 from pathlib import Path
 import sys
 from uuid import uuid4
@@ -18,13 +19,31 @@ errors = []
 run = uuid4().hex[:6]
 
 
-def screen(p, name):
-    if "--screens" not in sys.argv:
+def screen(p, name, cdp=None, selected=None):
+    if "--screens" not in sys.argv and selected is None:
         return
-    OUT.mkdir(parents=True, exist_ok=True)
     p.mouse.move(0, 0)
     p.evaluate("document.fonts.ready")
-    p.screenshot(path=OUT / (name + ".png"))
+    if cdp:
+        # Page.screenshot 会还原 Playwright 上下文的设备参数，令下一次触摸坐标错位。
+        from base64 import b64decode
+        data = b64decode(cdp.send("Page.captureScreenshot")["data"])
+    else:
+        data = p.screenshot()
+    if "--screens" in sys.argv:
+        OUT.mkdir(parents=True, exist_ok=True)
+        (OUT / (name + ".png")).write_bytes(data)
+    if selected is not None:
+        # 检查截图中选中行的两端，防止 DOM 尺寸正常但菜单没画出来或被遮挡。
+        from io import BytesIO
+        from PIL import Image, ImageColor
+        box = selected.bounding_box()
+        color = ImageColor.getrgb(selected.evaluate("o=>getComputedStyle(o).backgroundColor"))
+        with Image.open(BytesIO(data)) as im:
+            ratio = im.width / p.viewport_size["width"]
+            for dx in (6, box["width"] - 6):
+                pt = (round((box["x"] + dx) * ratio), round((box["y"] + box["height"] / 2) * ratio))
+                assert im.getpixel(pt)[:3] == color, (name, pt, color, im.getpixel(pt))
 
 
 def open_page(p, name):
@@ -89,8 +108,9 @@ def layout():
             p.wait_for_selector(".timeline")
         if name.startswith("form"):
             p.wait_for_selector("#request-form:not([inert])")
-        for w in (2546, 1440, 1221, 1024, 861, 860, 390, 320):
-            p.set_viewport_size(dict(width=w, height=1361 if w > 2000 else 844 if w < 900 else 900))
+        for w in (2546, 1440, 1221, 1024, 915, 861, 860, 852, 768, 601, 568, 430, 393, 390, 375, 360, 320):
+            heights = {2546: 1361, 915: 412, 852: 393, 568: 320, 393: 852, 320: 568}
+            p.set_viewport_size(dict(width=w, height=heights.get(w, 844 if w < 900 else 900)))
             p.wait_for_timeout(45)
             fits(p)
             if name.startswith("detail"):
@@ -125,6 +145,15 @@ def layout():
     for w in [1440, 1024, 861, 390, 320]:
         admin.set_viewport_size(dict(width=w, height=900))
         fits(admin)
+    admin.click("#cancel-template")
+    admin.click("#user-new")
+    choose(admin, "#user-role", "finance")
+    expect(admin.locator('[name=extra_roles][value=finance]')).to_be_disabled()
+    choose(admin, "#user-department", "1")
+    admin.click("#user-cancel")
+    admin.locator("#dept-rows tr").first.click()
+    choose(admin, "#dept-manager", "")
+    admin.click("#dept-cancel")
     p.context.close()
     admin.context.close()
 
@@ -134,10 +163,173 @@ def fields(p, values):
         p.fill(f'[name="{name}"]', value)
 
 
+def press_at(p, node, scale=1):
+    # CDP 的预览缩放作用于输入坐标，DOMRect 仍以 CSS 像素计。
+    box = node.bounding_box()
+    x, y = (box["x"] + box["width"] / 2) * scale, (box["y"] + box["height"] / 2) * scale
+    if p.evaluate("navigator.maxTouchPoints"):
+        p.touchscreen.tap(x, y)
+    else:
+        p.mouse.click(x, y)
+
+
+def choose(p, control, value, shot=None, cdp=None):
+    scale = .5 if cdp else 1
+    s = p.locator(control) if isinstance(control, str) else control
+    expect(s).to_be_enabled()
+    target = s.locator(f'option[value={json.dumps(value, ensure_ascii=False)}]')
+    target.wait_for(state="attached")
+    s.evaluate("""s=>{
+        const r=s.getBoundingClientRect();
+        if(r.top<0 || r.bottom>innerHeight || document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)!==s)
+            s.scrollIntoView({block:'center'});
+    }""")
+    press_at(p, s, scale)
+    assert s.evaluate("s=>s.matches(':open')"), (control, p.viewport_size)
+    # 旧的系统弹窗不会给 option 布局框，单查页面滚动宽度漏掉了它。
+    bounds = s.evaluate("""s=>{
+        const r=s.getBoundingClientRect(), bar=document.querySelector('.submit-bar');
+        const bottom=bar && !s.closest('dialog') ? bar.getBoundingClientRect().top : innerHeight;
+        const rows=[...s.options].map(o=>o.getBoundingClientRect());
+        const bad=rows.find(b=>b.height<43 || b.left<0 || b.right>innerWidth ||
+            Math.abs(b.left-r.left)>2 || b.right>r.right+1 || b.width<r.width-24);
+        const height=parseFloat(getComputedStyle(s,'::picker(select)').height);
+        const below=getComputedStyle(s,'::picker(select)').positionArea.startsWith('self-end');
+        const top=below?r.bottom+4:r.top-4-height;
+        return {bad,top,height,bottom, width:r.width};
+    }""")
+    assert not bounds.get("bad") and bounds["height"] >= 44, (control, bounds)
+    assert bounds["top"] >= -1 and bounds["top"] + bounds["height"] <= bounds["bottom"] + 1, bounds
+    target.evaluate("o=>o.scrollIntoView({block:'nearest'})")
+    box = target.bounding_box()
+    center = box["y"] + box["height"] / 2
+    assert bounds["top"] <= center <= bounds["top"] + bounds["height"], (control, bounds, box)
+    if shot:
+        selected = s.locator("option:checked") if shot.startswith(("type-", "link-")) else None
+        screen(p, shot, cdp, selected)
+    press_at(p, target, scale)
+    expect(s).to_have_value(value)
+    assert not s.evaluate("s=>s.matches(':open')")
+
+
+def pickers():
+    for w, h, scale in [(393, 852, .5), (320, 568, 1), (1440, 900, 1)]:
+        p = account("chenjie", w)
+        p.set_viewport_size(dict(width=w, height=h))
+        cdp = None
+        if scale != 1:
+            cdp = p.context.new_cdp_session(p)
+            cdp.send("Emulation.setDeviceMetricsOverride",
+                     dict(width=w, height=h, deviceScaleFactor=3, mobile=True, scale=scale))
+        links = [dict(id=8, type="travel", title="上海现场验收", origin="杭州", destination="上海"),
+                 dict(id=7, type="purchase", title="设备采购")]
+        p.route("**/api/requests/expense-links", lambda route: route.fulfill(json=links))
+        p.route("**/api/templates", lambda route: route.fulfill(json=[]))
+        open_page(p, "form.html")
+        p.wait_for_selector("#request-form:not([inert])")
+        choose(p, "#type", "expense", f"type-{w}", cdp)
+        expect(p.locator("#expense-link option")).to_have_count(3)
+        choose(p, "#expense-link", "8", f"link-{w}", cdp)
+        expect(p.locator(".relation")).to_contain_text("上海")
+        choose(p, "#expense-link", "7", cdp=cdp)
+        expect(p.locator(".relation")).to_contain_text("设备采购")
+        choose(p, "#expense-link", "", cdp=cdp)
+        expect(p.locator(".solo")).to_have_text("独立报销")
+        if w == 393:
+            first = p.locator("#expense-list > button").bounding_box()
+            assert first["y"] + first["height"] <= p.locator(".submit-bar").bounding_box()["y"]
+            date = p.locator("[data-key=incurred_on]")
+            date.fill("2028-03-01")
+            date.evaluate("s=>s.scrollIntoView({block:'center'})")
+            press_at(p, date, scale)
+            dialog = p.locator(".calendar[open]")
+            expect(dialog).to_be_visible()
+            press_at(p, dialog.get_by_label("上个月"), scale)
+            screen(p, "calendar-393", cdp)
+            press_at(p, dialog.get_by_label("2028-02-29"), scale)
+            expect(date).to_have_value("2028-02-29")
+            expect(date).to_be_focused()
+            expect(p.locator("#expense-list")).to_contain_text("02/29")
+        if scale != 1:
+            cdp.send("Emulation.clearDeviceMetricsOverride")
+            p.set_viewport_size(dict(width=w, height=h))
+        cat = p.locator("[data-key=category]")
+        cat.evaluate("s=>s.scrollIntoView({block:'center'})")
+        choose(p, cat, "meal", f"category-{w}")
+        expect(p.locator("#expense-list")).to_contain_text("餐饮")
+        if w == 393:
+            p.set_viewport_size(dict(width=h, height=w))
+            choose(p, cat, "lodging", "landscape")
+            p.set_viewport_size(dict(width=w, height=h))
+            expect(cat).to_have_value("lodging")
+        link = p.locator("#expense-link")
+        link.evaluate("""s=>{
+            for(let i=10;i<40;i++) s.add(new Option('#'+i+' · '+ '长标题ABC'.repeat(12), i));
+            s.scrollIntoView({block:'center'});
+        }""")
+        choose(p, link, "39", f"long-{w}")
+        fits(p)
+        kind = p.locator("#type")
+        kind.focus()
+        p.keyboard.press("Space")
+        p.keyboard.press("Home")
+        p.keyboard.press("Escape")
+        expect(kind).to_be_focused()
+        expect(kind).to_have_value("expense")
+        p.keyboard.press("Space")
+        p.keyboard.press("Home")
+        p.keyboard.press("Enter")
+        expect(kind).to_have_value("leave")
+        expect(p.locator("#leave-kind")).to_be_visible()
+        choose(p, "#leave-kind", "personal")
+        choose(p, kind, "purchase")
+        title = "报价" + "ABC" * 29 + ".png"
+        p.set_input_files("#attachments", dict(name=title, mimeType="image/png", buffer=b"preview"))
+        attachment = p.locator("#purchase-quotes select").first
+        choose(p, attachment, "local-1", f"file-{w}")
+        fits(p)
+        p.click("#files button")
+        expect(attachment).to_have_value("")
+        if w < 850:
+            choose(p, kind, "travel")
+            field = p.locator("#travel-start_at")
+            field.fill("2026-12-31T09:30")
+            field.tap()
+            p.tap('.calendar [aria-label="下个月"]')
+            p.tap('.calendar [aria-label="2027-01-02"]')
+            choose(p, '.calendar [aria-label="小时"]', "14")
+            choose(p, '.calendar [aria-label="分钟"]', "05")
+            fits(p)
+            screen(p, f"time-{w}")
+            if w == 393:
+                p.set_viewport_size(dict(width=h, height=w))
+                fits(p)
+                choose(p, '.calendar [aria-label="分钟"]', "05")
+                assert p.locator(".calendar select").evaluate_all(
+                    "items=>items.every(s=>s.clientHeight<52 && s.scrollWidth<=s.clientWidth+1)"
+                )
+                screen(p, "time-landscape")
+            p.tap(".calendar .primary")
+            expect(field).to_have_value("2027-01-02T14:05")
+            p.set_viewport_size(dict(width=w, height=h))
+            open_page(p, "index.html")
+            p.tap(".filter")
+            choose(p, "#type-filter", "expense")
+            choose(p, "#status-filter", "approved", f"filter-{w}")
+            p.tap('[name=start]')
+            p.keyboard.press("Escape")
+            expect(p.locator("#advanced")).to_be_visible()
+            expect(p.locator("[name=start]")).to_have_value("")
+            p.tap("#advanced .primary")
+            p.wait_for_url("**/*type=expense*status=approved*")
+        p.context.close()
+        print("展开、边界、联动、长列表与键盘通过", w, h, scale)
+
+
 def new(p, kind, title):
     open_page(p, "form.html")
     p.wait_for_selector("#request-form:not([inert])")
-    p.select_option("#type", kind)
+    choose(p, "#type", kind)
     p.fill("#title", title + run)
 
 
@@ -153,8 +345,12 @@ def accept(p, rid, state="审批中", reject=False):
     if "detail.html?id=" + rid not in p.url:
         open_page(p, "detail.html?id=" + rid)
     p.fill("#comment", "请补充凭据" if reject else "已核对，同意。")
-    p.once("dialog", lambda d: d.accept())
+    mobile = p.evaluate("matchMedia('(max-width: 860px), (pointer: coarse)').matches")
+    if not mobile:
+        p.once("dialog", lambda d: d.accept())
     p.click("#decision-form .danger" if reject else "#decision-form .primary")
+    if mobile:
+        p.click(".confirmation .primary")
     p.wait_for_selector("#decision-form", state="detached")
     expect(p.locator(".topline .badge")).to_have_text(state)
     fits(p)
@@ -163,7 +359,7 @@ def accept(p, rid, state="审批中", reject=False):
 def expense_line(p, amount, purpose, category="transport"):
     card = p.locator("#expense-items section:visible")
     card.locator("[data-key=incurred_on]").fill("2026-12-30")
-    card.locator("[data-key=category]").select_option(category)
+    choose(p, card.locator("[data-key=category]"), category)
     card.locator("[data-key=amount]").fill(amount)
     card.locator("[data-key=purpose]").fill(purpose)
     return card
@@ -173,7 +369,8 @@ def flow():
     from io import BytesIO
     from PIL import Image
 
-    p = account("chenjie")
+    p = account("chenjie", 393)
+    p.set_viewport_size(dict(width=393, height=852))
     m = account("zhangwei")
     f = account("wangfang", 1440)
     e = account("sunming", 1440)
@@ -252,12 +449,21 @@ def flow():
     Image.new("RGB", (40, 32), "#" + run).save(buf, format="PNG")
     ticket = dict(name="交通票.png", mimeType="image/png", buffer=buf.getvalue())
     new(p, "expense", "设备验收报销")
-    p.select_option("#expense-link", travel)
+    choose(p, "#expense-link", travel)
     p.tap(".relation")
     expect(p.locator("dialog")).to_contain_text("2027-01-02")
     fits(p)
     p.tap("dialog button")
     p.fill("#expense-reason", "交通和现场用餐")
+    p.tap("#add-expense")
+    p.tap('#expense-items section:visible .danger')
+    expect(p.locator(".confirmation")).to_contain_text("确定删除这条费用")
+    screen(p, "expense-confirm")
+    p.keyboard.press("Escape")
+    expect(p.locator("#expense-list > button")).to_have_count(2)
+    p.tap('#expense-items section:visible .danger')
+    p.tap(".confirmation .primary")
+    expect(p.locator("#expense-list > button")).to_have_count(1)
     c = expense_line(p, "100000.01", "高铁往返")
     expect(p.locator("#expense-total")).to_contain_text("待补全")
     c.locator("[data-key=amount]").fill("146.00")
@@ -271,6 +477,8 @@ def flow():
     c.locator("input[type=checkbox]").check()
     p.tap("#submit-btn")
     expect(c.locator("textarea")).to_be_focused()
+    assert c.locator("textarea").evaluate("""e=>e.getBoundingClientRect().bottom <=
+        document.querySelector('.submit-bar').getBoundingClientRect().top""")
     c.locator("textarea").fill("园区食堂未开票")
     expect(p.locator("#expense-total")).to_contain_text("642.50")
     draft = submit(p, "草稿", True)
@@ -282,7 +490,9 @@ def flow():
     expect(p.locator("#expense-list > button")).to_have_count(3)
     assert not p.locator("#expense-items section:visible").count()
     p.tap(".draft-bar button")
-    p.select_option("#expense-link", purchase)
+    expect(p.locator("#type")).to_be_disabled()
+    expect(p.locator("#expense-link")).to_have_value(travel)
+    choose(p, "#expense-link", purchase)
     p.tap(".draft-info .primary")
     p.tap(".relation")
     expect(p.locator("dialog[open]")).to_contain_text("8,500.00")
@@ -299,6 +509,13 @@ def flow():
     accept(f, draft, "已通过")
     expect(f.locator(".expense-detail")).to_contain_text("714.50")
     expect(f.locator(".expense-detail")).to_contain_text("园区食堂未开票")
+    open_page(p, "notifications.html")
+    p.tap(f'#notices a[href="detail.html?id={draft}"]')
+    p.wait_for_selector(".expense-detail")
+    p.reload()
+    expect(p.locator(".expense-detail")).to_contain_text("714.50")
+    expect(p.locator(".timeline .approve")).to_have_count(2)
+    expect(p.locator(".relation")).to_contain_text("关联采购")
     f.click(".proof summary")
     with f.expect_download() as download:
         f.click(".file-row a[download]")
@@ -308,20 +525,18 @@ def flow():
     p.fill("#expense-reason", "独立报销")
     c = expense_line(p, "146.00", "交通")
     c.locator(".pickers input").first.set_input_files(ticket)
-    warnings = []
-
-    def cancel(d):
-        warnings.append(d.message)
-        d.dismiss()
-
-    p.once("dialog", cancel)
     p.tap("#submit-btn")
+    expect(p.locator(".confirmation")).to_contain_text("交通票.png")
+    p.tap(".confirmation button:first-child")
     expect(p.locator("#message")).to_contain_text("重复票据")
-    assert "交通票.png" in warnings[0]
-    p.once("dialog", lambda d: d.accept())
-    duplicate = submit(p)
+    p.tap("#submit-btn")
+    p.tap(".confirmation .primary")
+    expect(p.locator(".topline .badge")).to_have_text("审批中")
+    duplicate = p.url.split("id=")[-1]
     open_page(m, "detail.html?id=" + duplicate)
     expect(m.locator(".purchase-alert")).to_contain_text("重复票据")
+    m.tap("#decision-form .danger")
+    expect(m.locator("#decision-form")).to_contain_text("驳回必须填写理由")
     accept(m, duplicate, "已驳回", True)
     expect(m.locator(".rejection")).to_contain_text("请补充凭据")
     assert not m.locator(".timeline .future,.timeline .current").count()
@@ -329,8 +544,8 @@ def flow():
     new(p, "leave", "撤回请假")
     p.fill('[name="leave.reason"]', "个人安排")
     leave = submit(p)
-    p.once("dialog", lambda d: d.accept())
     p.get_by_role("button", name="撤回", exact=True).click()
+    p.tap(".confirmation .primary")
     p.wait_for_selector(".timeline .withdraw")
     assert not p.locator(".timeline .current").count()
     open_page(m, "detail.html?id=" + leave)
@@ -436,7 +651,7 @@ def history():
     p.keyboard.press("Escape")
     expect(p.locator("[name=end]")).to_have_js_property("validationMessage", "")
     p.click(".filter")
-    p.select_option("#status-filter", "draft")
+    choose(p, "#status-filter", "draft")
     p.click("#advanced button.primary")
     p.wait_for_url("**/*status=draft*")
     p.fill(".search input", "#6")
@@ -472,18 +687,18 @@ def custom():
     name = "用章核准" + run
     a.fill("#template-name", name)
     a.fill("#template-description", "对外用章审批")
-    a.select_option("#template-dept", "1")
+    choose(a, "#template-dept", "1")
     for i, v in enumerate(["用章事由", "purpose"]):
         a.locator("#template-fields input").nth(i).fill(v)
     for i, v in enumerate(["部门复核", "印章管理"]):
         a.locator("#template-nodes input").nth(i).fill(v)
-    a.locator("#template-nodes select").nth(1).select_option("4")
+    choose(a, a.locator("#template-nodes select").nth(1), "4")
     a.click("#publish-template")
     expect(a.locator("#template-list")).to_contain_text(name)
     p = account("chenjie")
     open_page(p, "form.html")
     option = p.locator("#type option").filter(has_text=name)
-    p.select_option("#type", option.get_attribute("value"))
+    choose(p, "#type", option.get_attribute("value"))
     p.fill("#title", name)
     p.fill('[name="custom.values.purpose"]', "采购合同")
     rid = submit(p)
@@ -503,7 +718,7 @@ def custom():
             username="tester" + run, display_name="回归测试", email=run + "@example.org", password="Demo2026"
         ),
     )
-    p.select_option("#department_id", "1")
+    choose(p, "#department_id", "1")
     p.tap("#register-form button")
     expect(p.locator(".subtitle")).to_contain_text("注册申请已提交")
     for page in [a, p, m, f]:
@@ -535,6 +750,8 @@ if __name__ == "__main__":
         try:
             if "layout" in sys.argv:
                 layout()
+            if "pickers" in sys.argv:
+                pickers()
             if "rail" in sys.argv:
                 rail()
             if "persist" in sys.argv:

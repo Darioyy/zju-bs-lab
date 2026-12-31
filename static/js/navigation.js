@@ -2,6 +2,7 @@
 const pages = new Set(['index', 'todo', 'form', 'detail', 'admin', 'password', 'notifications', 'statistics']);
 let navigation;
 let renderedUrl = location.href;
+import('./calendar.js').catch(() => { /* 加载失败时保留系统日期框。 */ });
 
 function pageName(url) {
   const path = url.pathname === '/' ? '/index.html' : url.pathname;
@@ -57,8 +58,11 @@ async function navigateTo(href, mode = 'push') {
     };
     if (page && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const transition = document.startViewTransition(render);
-      // 连续切页和超时跳过都会取消动画。页面加载的错误仍由 updateCallbackDone 传出。
+      // 旋转屏幕或调整窗口时旧画面已不再适用，直接展示新页面。
+      const { innerWidth, innerHeight } = window;
+      const resized = () => innerWidth !== window.innerWidth || innerHeight !== window.innerHeight;
       transition.ready.catch(err => {
+        if (err.name === 'InvalidStateError' && resized()) return;
         if (err.name !== 'AbortError') console.error(err);
       });
       // 慢网时及时展示加载状态，避免长时间停在上一页。
