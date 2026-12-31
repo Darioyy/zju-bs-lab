@@ -1,6 +1,6 @@
 # 设计说明
 
-需求（做什么、谁能做什么）见 [requirements.md](requirements.md)，这里写怎么做的。接口的参数和响应结构见线上的 `/docs`。
+需求（做什么、谁能做什么）见 [requirements.md](requirements.md)，这里写怎么做的。接口的参数和响应结构见本地启动后的 `/docs`。
 
 ## 1. 架构与分层
 
@@ -67,6 +67,7 @@ sequenceDiagram
     S->>D: 事务开始
     S->>D: UPDATE requests ... WHERE id=1 AND version=2
     S->>D: INSERT INTO approvals ...
+    S->>D: 写入下一节点或终审结果通知
     S->>D: 事务提交（任何一步失败都回滚）
     S-->>R: 操作后的详情
     R-->>P: 200 + RequestDetail（按 response_model 过滤字段）
@@ -93,70 +94,30 @@ erDiagram
     users ||--o{ admin_audit : "管理操作"
     requests |o--o| requests : "复制来源"
 
-    departments {
-        int id PK
-        varchar name UK
-        int manager_id FK "部门经理，可以没有"
-    }
-    users {
-        int id PK
-        varchar username UK
-        varchar display_name
-        text password_hash "pbkdf2_sha256"
-        varchar email UK
-        bool pending
-        varchar role "staff / finance / executive / admin"
-        text[] extra_roles
-        int department_id FK "管理员可以为空"
-        bool is_active "停用只做标记"
-    }
-    sessions {
-        char token_hash PK "token 的 sha256"
-        int user_id FK
-        timestamptz expires_at
-    }
-    login_failures {
-        varchar username PK "输入的用户名，不引用 users"
-        int failed_count
-        timestamptz locked_until
-    }
-    requests {
-        int id PK
-        varchar type "leave / expense"
-        varchar title
-        int applicant_id FK
-        int department_id FK
-        uuid client_key "和 applicant_id 一起唯一"
-        varchar status
-        smallint round "第几次提交"
-        smallint total_steps "提交时确定"
-        smallint current_step
-        int version "每次修改加 1"
-    }
-    leave_details {
-        int request_id PK, FK
-        varchar kind
-        date start_date
-        date end_date
-        numeric days
-        text reason
-    }
-    expense_details {
-        int request_id PK, FK
-        varchar category
-        numeric amount
-        text reason
-    }
-    approvals {
-        int id PK
-        int request_id FK
-        smallint round
-        smallint step
-        int approver_id FK
-        varchar decision "approve / reject"
-        text comment
-    }
+    requests ||--o| purchase_details : "采购"
+    purchase_details ||--o{ purchase_items : "明细"
+    purchase_details ||--o{ purchase_quotes : "比价"
+    attachments |o--o{ purchase_quotes : "依据"
+    requests |o--o{ expense_details : "关联已批申请"
+    expense_details ||--o{ expense_items : "费用"
+    expense_items ||--o{ expense_receipts : "票据"
+    attachments ||--o| expense_receipts : "同单唯一"
+    templates ||--|{ template_versions : "发布"
+    departments ||--o{ template_versions : "适用部门"
+    requests ||--o| custom_details : "动态回答"
+    template_versions ||--o{ custom_details : "锁定版本"
+    custom_details ||--o{ custom_files : "附件字段"
+    attachments ||--o{ custom_files : "绑定"
+    request_steps ||--o| approvals : "决定"
+    request_steps ||--o{ notifications : "触发"
+    users ||--o{ notifications : "收件"
 ```
+
+完整字段与约束见 `db/schema.sql`。申请按 type 选择一种业务明细。采购按行号保存数量与单价，生成列 subtotal 计算小计。报销把金额保存在 expense_items，票据以申请编号和行号引用明细。关联原申请只提供摘要，不继承查看权限。
+
+角色保存在 users.role 与 extra_roles，部门负责人由 departments.manager_id 指定。用户停用保留记录。模板的 version 控制并发编辑，revision 指向当前发布版。template_versions 保存部门、字段与顺序节点，custom_details 固定引用发布版。停用保留历史定义。
+
+仅允许物理删除自己的草稿，明细和文件随草稿级联删除。单删草稿附件会解除票据或自定义绑定、清空报价的附件编号，提交时复核。冻结节点、决定和通知以外键阻止删除原申请。审批记录按申请、轮次和节点追溯决定，提交和撤回由申请时间、状态与通知反映，未另存每次草稿改动。
 
 几个设计上的选择：
 
@@ -165,7 +126,7 @@ erDiagram
 
 - **附件**存入 PostgreSQL 的 `attachments` 表。原始内容用 `bytea`，随数据库卷持久化，备份也须保护附件隐私。申请详情只查询元数据，预览或下载才按申请编号和附件编号读取内容。附件不在静态目录中，文件名不参与路径拼接。删除草稿级联删除附件，复制会占用一份额外的存储空间。
 - **附件接口**以 `/api/requests/{id}/attachments` 为前缀。POST 传二进制正文和按 UTF-8 百分号编码的 `X-Filename`，DELETE 在路径后加 `/{file_id}`。两者均用查询参数 `version`，先在事务内更新草稿版本，再检查限额并写入，失败一起回滚。GET 追加 `/{file_id}/preview` 或 `/{file_id}/download`，复用详情权限。
-- **请假、差旅和报销共用 `requests` 表**，各自特有的字段放在明细表里，一对一。状态、版本号、审批记录由各类单据共用。差旅起止时间统一记录北京时间，数据库用结束日期减开始日期加一生成自然日天数。预算用 `numeric(12,2)` 存储，接口返回十进制字符串。
+- **各业务共用 `requests` 表**，各自特有的字段放在明细表里，一对一。状态、版本号、审批记录由各类单据共用。差旅起止时间统一记录北京时间，数据库用结束日期减开始日期加一生成自然日天数。预算用 `numeric(12,2)` 存储，接口返回十进制字符串。
 - **原单与副本**通过 source_request_id 关联。每份终态申请最多有一份直接副本，删除未提交的副本不影响原单、节点或审批历史。
 - **`login_failures` 不引用 `users`**：不存在的用户名也要计数，见 5.5 节。
 - 约束尽量放进数据库：驳回必须写理由、请假天数是半天的倍数且不超过日期跨度、审批中必须有当前级且不超过总级数等，`db/schema.sql` 里都有 CHECK。`tests/api/test_constraints.py` 绕过后端直接写库，验证这些语句都会被拒绝。
@@ -317,6 +278,6 @@ erDiagram
 
 ## 8. 测试
 
-约 150 项，每次推送由 GitHub Actions 运行。`tests/` 下是纯逻辑测试（状态机、校验、管理规则、密码哈希），不需要数据库；`tests/api/` 下连真实 PostgreSQL，测完整流程和各类错误码、改密码和登录锁定、管理接口、两个线程同时发请求（`test_concurrency.py`）、绕过后端直接写库会被约束拒绝（`test_constraints.py`）、响应结构和响应头。
+冻结版 pytest 共 201 项，另有独立的 Edge 回归（`tests/browser.py`）。`tests/` 下是纯逻辑测试（状态机、校验、管理规则、密码哈希），不需要数据库；`tests/api/` 下连真实 PostgreSQL，测完整流程和各类错误码、改密码和登录锁定、管理接口、两个线程同时发请求（`test_concurrency.py`）、绕过后端直接写库会被约束拒绝（`test_constraints.py`）、响应结构和响应头。
 
 持续集成（`.github/workflows/test.yml`）有三个任务：`pytest` 跑全部测试，连不上数据库算失败；`compose` 按本地方式启动并登录；`deploy` 按服务器上的方式（带 nginx）启动，检查端口没有对外开放、重置脚本能用。

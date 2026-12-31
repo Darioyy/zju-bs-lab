@@ -1,192 +1,62 @@
 # 运行与部署
 
-三种跑法：本地用 Docker 一条命令起来；开发时数据库用 Docker、后端在本机跑；服务器上用 `deploy/` 下的生产配置，前面加 nginx。
+仅用独立空卷验收。没有旧库自动迁移。建表脚本开头会删除同名表，重置脚本也会清数据，不能对已有业务库运行。旧部署记录可在 Git 历史中查看。
 
 ## 1. 本地运行
 
 ### 1.1 用 Docker
 
-要装 Docker 和 Docker Compose。在仓库根目录：
+在含 Dockerfile 的目录用 Docker Compose v2 以上版本运行。推荐采用含 nginx 的配置，只绑定本机回环端口。以下为 PowerShell，先检查项目名与卷名均未占用，若有输出则换一个新项目名。首次构建可能需要联网获取镜像和 Python 依赖。
 
-```bash
-docker compose up --build
+```powershell
+docker ps -a --filter label=com.docker.compose.project=approval_v1_demo -q
+docker volume ls --filter label=com.docker.compose.project=approval_v1_demo -q
+$env:POSTGRES_PASSWORD = [guid]::NewGuid().ToString('N')
+$env:HTTP_PORT = '127.0.0.1:18753'
+docker compose -p approval_v1_demo -f deploy/docker-compose.yml up -d --build --wait
+docker compose -p approval_v1_demo -f deploy/docker-compose.yml ps
+Invoke-RestMethod http://127.0.0.1:18753/api/health
 ```
 
-第一次启动时，数据库容器自动执行 `db/schema.sql` 建表、`db/seed.sql` 导入演示数据。两个容器都健康以后，浏览器打开 <http://localhost:8000>，接口文档在 <http://localhost:8000/docs>。
+空卷按顺序执行 db/schema.sql 和 db/seed.sql。应见 db、app、nginx 均 healthy，健康检查返回 status 为 ok。打开 <http://127.0.0.1:18753/>，用 README 中的演示用户登录。接口说明见 [/docs](http://127.0.0.1:18753/docs)。如需复用卷，安全保留本次随机密码，不要重新生成。相同终端运行以下命令停止并保留卷，再将 stop 换成 start 可恢复。
 
-- `Ctrl+C` 停止。
-- `docker compose down -v`：停止并删掉数据库数据，下次启动重新导入演示数据。**`db/schema.sql` 改过以后必须这样做一次**，否则数据库还是旧的表结构。
-- `docker compose ps`：看两个容器是不是 `healthy`。
-
-### 1.2 开发时
-
-数据库用 Docker，后端在本机跑，改了代码自动重启：
-
-```bash
-docker compose up -d db
-python3 -m venv .venv                      # Ubuntu 报缺少 venv 模块时先 sudo apt install python3-venv
-.venv/bin/pip install -r requirements-dev.txt
-.venv/bin/uvicorn app.main:app --reload
+```powershell
+docker compose -p approval_v1_demo -f deploy/docker-compose.yml stop
 ```
 
-浏览器打开 <http://127.0.0.1:8000>。数据库地址默认是 `postgresql://postgres:postgres@localhost:5432/approval`，和 `docker-compose.yml` 一致；用自己装的 PostgreSQL 时设环境变量 `DATABASE_URL`，再执行 `db/schema.sql`、`db/seed.sql` 建表和导入演示数据。
+根目录的 docker-compose.yml 为本地开发配置，映射 5432 和 8000，密码固定，只适合隔离开发机。需要重现实验初始状态时另起全新项目和卷，勿删除或覆盖旧卷。
 
-### 1.3 测试
+### 1.2 测试
 
-```bash
-.venv/bin/pytest
+使用 Python 3.12 独立环境。以下命令另起临时 PostgreSQL，端口和容器名必须未占用，启动失败立即停止操作。测试会反复清空专用库。确认 pg_isready 显示 accepting connections 才执行 pytest。
+
+```powershell
+python -m pip install -r requirements-dev.txt
+docker run --rm -d --name approval_v1_check -p 127.0.0.1:18463:5432 --tmpfs /var/lib/postgresql/data -e POSTGRES_PASSWORD=localcheck postgres:16
+docker exec approval_v1_check pg_isready -h 127.0.0.1 -U postgres
+$env:TEST_DATABASE_URL = 'postgresql://postgres:localcheck@127.0.0.1:18463/approval_v1_test'
+$env:REQUIRE_TEST_DB = '1'
+python -m pytest -q
+docker stop approval_v1_check
 ```
 
-- `tests/` 下是状态机、校验、密码等纯逻辑测试，不需要数据库。
-- `tests/api/` 下是接口测试、数据库约束测试和并发测试。它们连单独的测试库 `approval_test`（没有会自动建，每个测试前清空并重新导入演示数据，不碰 `approval` 库），先 `docker compose up -d db` 就能跑；连不上数据库时自动跳过。
-- 每次推送到 GitHub，Actions 自动跑全部测试（`.github/workflows/test.yml`），再按 1.1 的方式构建启动一次，确认健康检查和登录正常。那里设了 `REQUIRE_TEST_DB=1`，连不上数据库算失败，不会跳过。
+浏览器回归另用一套 1.1 的空卷和已安装 Edge 的环境。需安装 Playwright、Pillow。执行 `python tests/browser.py layout history custom flow` 会新增模拟单据与账号。记下三笔费用的单号，重建同项目的容器并保留卷后运行 `python tests/browser.py persist 单号`。脚本固定使用 127.0.0.1:18753。
 
-## 2. 部署到服务器
+## 2. 配置
 
-线上环境：腾讯云轻量应用服务器（上海），Ubuntu 24.04，已装 Docker 和 Docker Compose，Docker Hub 走腾讯云的内网镜像。没有备案的域名，用 IP 加 http 访问。
+deploy/docker-compose.yml 用 nginx 反向代理，后端与数据库只在 Compose 网络内通信。部署到其他环境前先规划备份、恢复与迁移，替换演示账号，配置 HTTPS 并启用安全 Cookie。不要使用公开的演示密码存放真实数据。
 
-```
-浏览器 ──80──▶ nginx ──8000──▶ app（FastAPI）──5432──▶ db（PostgreSQL 16）
-               只有这一个容器对外开端口；app 和 db 只在 Docker 内部网络里能访问
-```
 
-用到的文件都在 `deploy/`：
-
-| 文件 | 作用 |
-|---|---|
-| `docker-compose.yml` | 三个服务：db、app、nginx。都有健康检查，都设了 `restart: unless-stopped` |
-| `nginx.conf` | 反向代理到 app，开 gzip，传 `X-Forwarded-For` |
-| `.env.example` | 环境变量的模板，复制成 `deploy/.env` 再填。真的 `.env` 只在服务器上 |
-| `reset-demo.sh` | 把数据恢复成演示数据，每天凌晨由 cron 执行 |
-
-### 2.1 从零开始的步骤
-
-1. 腾讯云控制台：轻量应用服务器 → 防火墙，添加 HTTP（TCP 80）规则。5432、8000 不开。
-2. 在服务器上执行：
-
-```bash
-git clone https://github.com/Darioyy/zju-bs-lab.git ~/zju-bs-lab
-cd ~/zju-bs-lab
-cp deploy/.env.example deploy/.env
-sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" deploy/.env
-chmod 600 deploy/.env
-docker compose -f deploy/docker-compose.yml up -d --build
-docker compose -f deploy/docker-compose.yml ps
-curl -i http://127.0.0.1/api/health
-(crontab -l 2>/dev/null; echo "0 4 * * * sh $HOME/zju-bs-lab/deploy/reset-demo.sh >> $HOME/reset-demo.log 2>&1") | crontab -
-```
-
-- 第 4 行生成随机数据库密码，直接写进 `deploy/.env`，不在屏幕上显示。其他几项用模板里的值。
-- 服务器访问 GitHub 不通时，在别的机器上 `git archive --format=tar.gz -o bs.tar.gz HEAD`，`scp` 上去解到 `~/zju-bs-lab`。
-- `ps` 里三个服务都是 `(healthy)`、`curl` 返回 200 和 `{"status":"ok"}` 就是好了。第一次构建要几分钟。
-- 最后一行加一个定时任务：每天 04:00 恢复演示数据（见 2.3），不覆盖已有的定时任务。
-
-### 2.2 环境变量
 
 服务器上写在 `deploy/.env` 里，由 `deploy/docker-compose.yml` 读取后传给各个容器。本地运行时都有默认值，不用设。
 
 | 变量 | 谁用 | 默认值 | 说明 |
 |---|---|---|---|
 | `POSTGRES_PASSWORD` | db、app | 无，服务器上必填 | 数据库密码。用 `openssl rand -hex 16` 生成 |
-| `COOKIE_SECURE` | app | `0` | 设成 `1` 时登录 cookie 只走 https。现在只有 http，必须是 `0`，否则登录不上 |
+| `COOKIE_SECURE` | app | `0` | 设成 `1` 时登录 cookie 只走 https。本地 HTTP 演示使用 `0`，否则登录不上 |
 | `SESSION_HOURS` | app | `8` | 登录多久后过期 |
 | `HTTP_PORT` | nginx | `80` | 对外的端口 |
-| `PIP_INDEX_URL` | 构建 app 镜像 | `https://pypi.org/simple` | 装 Python 依赖用的源。服务器上用 `https://mirrors.cloud.tencent.com/pypi/simple` |
+| `PIP_INDEX_URL` | 构建 app 镜像 | `https://pypi.org/simple` | 装 Python 依赖用的源。可按构建环境配置 |
 | `DATABASE_URL` | app | `postgresql://postgres:postgres@localhost:5432/approval` | 数据库地址。生产配置里由 `POSTGRES_PASSWORD` 拼出来，不用单独设 |
 | `TEST_DATABASE_URL` | 测试 | `postgresql://postgres:postgres@localhost:5432/approval_test` | 测试库地址，库名必须以 `_test` 结尾 |
 | `REQUIRE_TEST_DB` | 测试 | 不设 | 设成 `1` 时连不上测试库算失败，持续集成里这样设 |
-
-### 2.3 重置演示数据
-
-```bash
-sh ~/zju-bs-lab/deploy/reset-demo.sh
-```
-
-重新执行 `db/schema.sql`（删表重建）和 `db/seed.sql`，然后重启 app 容器，容器本身不重建。所有人都会被登出，新建的单据和账号都会清掉。录演示视频前也可以手动执行一次。
-
-### 2.4 看日志
-
-```bash
-cd ~/zju-bs-lab
-docker compose -f deploy/docker-compose.yml logs --tail 100 app
-docker compose -f deploy/docker-compose.yml logs -f nginx
-cat ~/reset-demo.log
-```
-
-`-f` 是持续输出，`Ctrl+C` 退出。nginx 的日志里每行一个请求，带来源 IP 和状态码；app 的日志里记的来源 IP 也是用户的真实 IP（nginx 传了 `X-Forwarded-For`）。
-
-### 2.5 更新版本
-
-```bash
-cd ~/zju-bs-lab
-git pull
-docker compose -f deploy/docker-compose.yml up -d --build
-```
-
-用打包上传的方式时，把新包解到同一个目录覆盖（`deploy/.env` 不在包里，不会被覆盖），再执行最后一条。
-
-**`db/schema.sql` 改过时**，旧库还是旧的表结构，更新后再执行一次 2.3 的重置。
-
-### 2.6 停止和删除
-
-```bash
-docker compose -f deploy/docker-compose.yml down       # 停止，数据保留
-docker compose -f deploy/docker-compose.yml down -v    # 停止并删掉数据库数据
-```
-
-## 3. 健康检查结果
-
-课件要求的运行证据：启动步骤、配置说明、数据库初始化和健康检查结果。启动步骤见第 2.1 节，配置见第 2.2 节，数据库初始化由 `db/schema.sql` 和 `db/seed.sql` 完成（第一次启动时自动执行，之后用 2.3 重置）。
-
-在服务器上的检查结果（2026-12-29 部署后记录）：
-
-```text
-$ docker compose -f deploy/docker-compose.yml ps
-NAME               IMAGE               COMMAND                  SERVICE   CREATED          STATUS                    PORTS
-approval-app-1     approval-app        "uvicorn app.main:ap…"   app       46 seconds ago   Up 40 seconds (healthy)   8000/tcp
-approval-db-1      postgres:16         "docker-entrypoint.s…"   db        46 seconds ago   Up 46 seconds (healthy)   5432/tcp
-approval-nginx-1   nginx:1.27-alpine   "/docker-entrypoint.…"   nginx     46 seconds ago   Up 34 seconds (healthy)   0.0.0.0:80->80/tcp, [::]:80->80/tcp
-
-$ curl -i http://127.0.0.1/api/health
-HTTP/1.1 200 OK
-Server: nginx/1.27.5
-Date: Tue, 29 Dec 2026 08:53:39 GMT
-Content-Type: application/json
-Content-Length: 15
-Connection: keep-alive
-cache-control: no-store
-x-content-type-options: nosniff
-referrer-policy: same-origin
-content-security-policy: default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
-x-frame-options: DENY
-
-{"status":"ok"}
-```
-
-三个服务都是 `healthy`；只有 nginx 映射了宿主机端口（80），app 的 8000 和 db 的 5432 只在 Docker 内部网络里。
-
-手动执行一次重置脚本：
-
-```text
-$ sh ~/zju-bs-lab/deploy/reset-demo.sh
-2026-12-29 16:55:25 演示数据已重置
-```
-
-从外网访问：
-
-```text
-$ curl -i http://122.51.47.239/api/health
-HTTP/1.1 200 OK
-Server: nginx/1.27.5
-Date: Tue, 29 Dec 2026 09:06:01 GMT
-Content-Type: application/json
-Content-Length: 15
-Connection: keep-alive
-cache-control: no-store
-x-content-type-options: nosniff
-referrer-policy: same-origin
-content-security-policy: default-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
-x-frame-options: DENY
-
-{"status":"ok"}
-```
