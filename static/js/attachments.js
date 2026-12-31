@@ -19,6 +19,27 @@ export function fileEditor(form) {
   let rid;
   let files = [];
   const deleted = new Set();
+  // 本地文件在上传前没有数据库编号。用独立键保存行内选择，同名文件也能区分。
+  const keys = new WeakMap();
+  let serial = 0;
+  function key(f) {
+    if (f.id) return String(f.id);
+    if (!keys.has(f)) keys.set(f, 'local-' + ++serial);
+    return keys.get(f);
+  }
+
+  function add(file) {
+    files.push(file);
+    render();
+    return key(file);
+  }
+
+  function choices() {
+    return files.map((f, i) => ({
+      key: key(f), label: (i + 1) + ' · ' + (f.filename || f.name),
+      image: f.id ? f.media_type.startsWith('image/') : /\.(png|jpe?g)$/i.test(f.name),
+    }));
+  }
 
   function error() {
     if (files.length > 10) return '最多 10 个附件';
@@ -28,7 +49,7 @@ export function fileEditor(form) {
     return '';
   }
 
-  function render() {
+  function render(uploaded = new Map()) {
     box.replaceChildren(fileList(rid, files, (f) => {
       if (f.id) {
         if (!confirm('保存时移除“' + f.filename + '”？')) return;
@@ -39,6 +60,7 @@ export function fileEditor(form) {
       render();
     }));
     form.querySelector('[data-error="attachments"]').textContent = error();
+    form.dispatchEvent(new CustomEvent('fileschanged', { detail: uploaded }));
   }
 
   input.addEventListener('change', () => {
@@ -57,6 +79,7 @@ export function fileEditor(form) {
     rid = detail.id;
     const path = `/requests/${rid}/attachments`;
     const pending = files.filter((f) => !f.id);
+    const uploaded = new Map();
     try {
       for (const id of deleted) {
         detail = await api('DELETE', `${path}/${id}?version=${detail.version}`);
@@ -65,8 +88,10 @@ export function fileEditor(form) {
       }
       while (pending.length) {
         progress.textContent = '正在上传 ' + pending[0].name;
+        const old = new Set(detail.attachments.map((f) => f.id));
         detail = await api('POST', `${path}?version=${detail.version}`, pending[0]);
         onVersion(detail.version);
+        uploaded.set(key(pending[0]), key(detail.attachments.find((f) => !old.has(f.id))));
         pending.shift();
       }
       progress.textContent = '';
@@ -75,10 +100,10 @@ export function fileEditor(form) {
       throw err;
     } finally {
       files = [...detail.attachments.filter((f) => !deleted.has(f.id)), ...pending];
-      render();
+      render(uploaded);
       for (const button of box.querySelectorAll('button')) button.disabled = true;
     }
   }
 
-  return { error, fill, save };
+  return { error, fill, save, add, choices };
 }

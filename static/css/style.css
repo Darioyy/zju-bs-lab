@@ -195,6 +195,39 @@ dl.info dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 .file-row > div { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
 .file-row small { display: block; }
 .row .field { min-width: 0; }
+.purchase-detail { overflow-wrap: anywhere; margin-top: 16px; }
+.purchase-row {
+  margin: 12px 0;
+  padding: 16px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.purchase-row .toolbar, .purchase-line { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.purchase-line { padding: 8px 0; }
+.purchase-line + .purchase-line { border-top: 1px solid var(--line); }
+.purchase-row .file-row > div { flex-basis: 100%; }
+.flow .approver-name { display: inline-block; max-width: 100%; }
+.purchase-row .buttons { flex-wrap: wrap; gap: 16px; margin: 12px 0; }
+.purchase-row input[type="radio"], .purchase-row input[type="checkbox"] {
+  width: auto;
+  margin-right: 6px;
+  accent-color: var(--primary);
+}
+.upload-quote { display: block; color: var(--muted); }
+.upload-quote input { display: block; margin-top: 4px; }
+#purchase-fields .error-text:empty { display: none; }
+#purchase-fields .error-text:not(:empty) { padding: 4px 0; }
+#purchase-fields .field { margin-bottom: 12px; }
+#purchase-fields input, #purchase-fields select { min-width: 0; max-width: 100%; }
+#purchase-fields output, #purchase-total { color: var(--primary); font-weight: 600; }
+#add-quote { margin-bottom: 14px; }
+.purchase-choice, .purchase-alert { padding: 12px 16px; background: var(--bg); border-radius: 8px; white-space: pre-wrap; }
+.purchase-alert { background: #fff4d6; color: #714300; border-left: 4px solid #b46b00; }
+@media (max-width: 600px) {
+  .purchase-row { padding: 12px; }
+  #purchase-fields input, #purchase-fields select, #purchase-fields button { min-height: 40px; }
+  #purchase-fields input[type="radio"], #purchase-fields input[type="checkbox"] { min-height: 0; }
+}
 .toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin-bottom: 16px; }
 .toolbar h1, .toolbar h2 { margin: 0; flex: 1; }
 .toolbar select { width: auto; }

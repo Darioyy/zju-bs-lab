@@ -40,13 +40,50 @@ export default function mount(params) {
         ['事由', r.expense.reason],
       );
     }
+    if (r.purchase) {
+      const p = r.purchase;
+      rows.push(['采购原因', p.reason], ['期望到货', p.arrival_date], ['预算上限', p.budget + ' 元'],
+        ['预计总额', p.total + ' 元'], ['备注', p.notes || '无']);
+    }
     return el('dl', { class: 'info' }, rows.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
   }
 
   const APPROVER = { manager: '部门经理', finance: '财务', executive: '企业负责人' };
 
+  function purchaseDetail(r) {
+    const p = r.purchase;
+    const chosen = p.quotes.find((q) => q.selected);
+    // 数据库金额固定两位小数，按整数分比较。
+    const price = (q) => BigInt(q.amount.replace('.', ''));
+    const higher = chosen && p.quotes.some((q) => price(q) < price(chosen));
+    return el('section', { class: 'card purchase-detail' },
+      p.quotes.length === 1 && el('div', { class: 'purchase-alert' },
+        el('strong', {}, '单一来源采购'), el('div', {}, p.single_reason || '待补充单一来源说明')),
+      el('h2', {}, '采购明细'),
+      p.items.map((i) => el('div', { class: 'purchase-line' },
+        el('strong', {}, i.name + ' · ' + i.spec),
+        el('span', {}, i.quantity + ' ' + i.unit + ' × ' + i.unit_price + ' 元 = ' + i.subtotal + ' 元'))),
+      el('h2', {}, '供应商比价'),
+      el('div', { class: higher ? 'purchase-alert' : 'purchase-choice' },
+        el('strong', {}, chosen ? '拟选 ' + chosen.supplier + ' · ' + chosen.amount + ' 元' : '暂未选择供应商'),
+        el('div', {}, (higher ? '未选最低价 · ' : '选择理由 · ') + (p.choice_reason || '待填写'))),
+      p.quotes.map((q) => {
+        const file = r.attachments.find((f) => f.id === q.attachment_id);
+        return el('div', { class: 'purchase-row' },
+          el('div', { class: 'purchase-line' }, el('strong', {}, q.supplier),
+            el('span', {}, q.quoted_on + ' · ' + q.amount + ' 元')),
+          q.basis && el('div', {}, q.basis),
+          q.url && el('a', { href: q.url, target: '_blank', rel: 'noopener noreferrer' }, '购买链接 · ' + q.url),
+          q.online && !q.url && el('div', {}, '待补充购买链接'),
+          file && fileList(r.id, [file]),
+          q.online && !file?.media_type.startsWith('image/') && el('div', {}, '待关联网购截图'));
+      }));
+  }
+
   function approverText(s) {
-    return s.approver_name ? `${APPROVER[s.approver]} ${s.approver_name}` : APPROVER[s.approver];
+    return s.approver_name
+      ? [APPROVER[s.approver] + ' ', el('span', { class: 'approver-name' }, s.approver_name)]
+      : APPROVER[s.approver];
   }
 
   // 流程条上的一个节点：圆点、名称，下面一行写谁。
@@ -61,7 +98,7 @@ export default function mount(params) {
       el('span', { class: 'who' }, who));
   }
 
-  // 流程条：提交 → 第 1 级 → 第 2 级。每一级该谁审由后端按 workflow.py 算好放在 steps 里，
+  // 每一级该谁审由后端按 workflow.py 算好放在 steps 里，
   // 这里只根据状态和这一轮的审批记录标出哪一级审完了、停在哪一级
   function flowBar(r) {
     // 旧申请单独保留，当前页只显示本单记录。
@@ -129,6 +166,8 @@ export default function mount(params) {
 
   function render(r) {
     current = r;
+    const evidence = new Set(r.purchase?.quotes.map((q) => q.attachment_id));
+    const otherFiles = r.attachments.filter((f) => !evidence.has(f.id));
     box.replaceChildren(
       el('div', { class: 'toolbar' },
         el('h1', {}, `#${r.id} ${r.title}`),
@@ -137,8 +176,9 @@ export default function mount(params) {
         ? [el('a', { href: 'detail.html?id=' + r.source_request_id }, '查看原申请 #' + r.source_request_id)] : []),
       flowBar(r),
       el('div', { class: 'card' }, infoList(r)),
-      r.attachments.length > 0 && el('section', { class: 'card' },
-        el('h2', {}, '附件'), fileList(r.id, r.attachments)),
+      ...(r.purchase ? [purchaseDetail(r)] : []),
+      ...(otherFiles.length ? [el('section', { class: 'card' },
+        el('h2', {}, r.purchase ? '补充附件' : '附件'), fileList(r.id, otherFiles))] : []),
       el('h2', {}, '审批记录'),
       el('div', { class: 'table-wrap' }, historyTable(r)),
       ...actionArea(r), // 返回的是数组，要展开；直接传数组会被当成文字显示
@@ -161,6 +201,11 @@ export default function mount(params) {
       return;
     }
     const form = document.getElementById('decision-form');
+    if (err.status === 422 && !form && current?.purchase && err.fields) {
+      showMessage('请修改草稿后提交。' + Object.values(err.fields).join('。'));
+      setBusy(false);
+      return;
+    }
     if (err.status === 422 && form) showFieldErrors(form, err.fields);
     showError(err);
     setBusy(false);

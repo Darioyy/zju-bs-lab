@@ -1,4 +1,5 @@
 import { fileEditor } from './attachments.js';
+import { purchaseEditor } from './purchase.js';
 
 export default function mount(params) {
   // 新建和修改共用这一页：form.html 是新建，form.html?id=3 是修改 3 号草稿
@@ -6,6 +7,7 @@ export default function mount(params) {
   const form = document.getElementById('request-form');
   const field = (name) => form.elements[name];
   const files = fileEditor(form);
+  const purchase = purchaseEditor(form, files);
   const travelFields = ['origin', 'destination', 'start_at', 'end_at', 'purpose', 'companions', 'transport', 'budget'];
 
   let requestId = params.get('id') ? Number(params.get('id')) : null;
@@ -17,6 +19,7 @@ export default function mount(params) {
     const type = field('type').value;
     document.getElementById('leave-fields').hidden = type !== 'leave';
     document.getElementById('travel-fields').hidden = type !== 'travel';
+    document.getElementById('purchase-fields').hidden = type !== 'purchase';
     document.getElementById('expense-fields').hidden = type !== 'expense';
   }
 
@@ -31,6 +34,8 @@ export default function mount(params) {
         days: field('leave.days').value.trim(),
         reason: field('leave.reason').value.trim(),
       };
+    } else if (type === 'purchase') {
+      body.purchase = purchase.collect();
     } else if (type === 'travel') {
       body.travel = Object.fromEntries(travelFields.map((key) => [key, field('travel.' + key).value.trim()]));
     } else {
@@ -115,9 +120,13 @@ export default function mount(params) {
   async function save(andSubmit) {
     const body = collect();
     const errors = validate(body);
+    if (body.purchase) Object.assign(errors, purchase.errors(body.purchase, andSubmit));
     if (files.error()) errors.attachments = files.error();
     showFieldErrors(form, errors);
-    if (Object.keys(errors).length > 0) return;
+    if (Object.keys(errors).length > 0) {
+      form.querySelector('.invalid, .error-text:not(:empty)')?.scrollIntoView({ block: 'center' });
+      return;
+    }
 
     setBusy(true);
     hideMessage();
@@ -135,6 +144,14 @@ export default function mount(params) {
       }
       version = detail.version;
       await files.save(detail, (v) => { version = v; });
+      if (body.purchase) {
+        // 上传完成后把本地选择替换为真实附件编号，再保存和提交。
+        const updated = purchase.collect();
+        if (updated.quotes.some((q, i) => q.attachment_id !== body.purchase.quotes[i].attachment_id)) {
+          detail = await api('PUT', '/requests/' + requestId, { ...body, purchase: updated, version });
+          version = detail.version;
+        }
+      }
       if (andSubmit) {
         await api('POST', `/requests/${requestId}/submit`, { version });
       }
@@ -155,6 +172,8 @@ export default function mount(params) {
     if (r.leave) {
       for (const key of ['kind', 'start_date', 'end_date', 'reason']) field('leave.' + key).value = r.leave[key];
       field('leave.days').value = String(r.leave.days);
+    } else if (r.purchase) {
+      purchase.fill(r.purchase);
     } else if (r.travel) {
       for (const key of travelFields) field('travel.' + key).value = r.travel[key];
       travelDays();

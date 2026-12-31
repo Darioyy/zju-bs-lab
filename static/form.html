@@ -18,6 +18,7 @@
           <label for="type">类型</label>
           <select id="type" name="type" disabled>
             <option value="leave">请假</option>
+            <option value="purchase">采购</option>
             <option value="travel">差旅</option>
             <option value="expense">报销</option>
           </select>
@@ -59,6 +60,53 @@
           <label for="leave-reason">事由</label>
           <textarea id="leave-reason" name="leave.reason" maxlength="500"></textarea>
           <div class="error-text" data-error="leave.reason"></div>
+        </div>
+      </fieldset>
+
+      <fieldset id="purchase-fields" class="plain" hidden>
+        <div class="row">
+          <div class="field">
+            <label for="arrival-date">期望到货日期</label>
+            <input id="arrival-date" name="purchase.arrival_date" type="date">
+            <div class="error-text" data-error="purchase.arrival_date"></div>
+          </div>
+          <div class="field">
+            <label for="purchase-budget">预算上限（元）</label>
+            <input id="purchase-budget" name="purchase.budget" inputmode="decimal" maxlength="13">
+            <div class="error-text" data-error="purchase.budget"></div>
+          </div>
+        </div>
+        <div class="field">
+          <label for="purchase-reason">采购原因与用途</label>
+          <textarea id="purchase-reason" name="purchase.reason" maxlength="500"></textarea>
+          <div class="error-text" data-error="purchase.reason"></div>
+        </div>
+        <h2>采购明细</h2>
+        <div id="purchase-items"></div>
+        <div class="toolbar">
+          <button type="button" id="add-item">添加明细</button>
+          <strong id="purchase-total" aria-live="polite"></strong>
+        </div>
+        <div class="error-text" data-error="purchase.items"></div>
+        <h2>供应商比价</h2>
+        <p class="muted">至少两家供应商，分别填写报价依据或关联附件。网购需提供购买链接和截图。单一来源请只留一家并说明原因。</p>
+        <div id="purchase-quotes"></div>
+        <button type="button" id="add-quote">添加报价</button>
+        <div class="error-text" data-error="purchase.quotes"></div>
+        <div class="field" id="single-source" hidden>
+          <label for="single-reason">单一来源说明（为何无法比价）</label>
+          <textarea id="single-reason" name="purchase.single_reason" maxlength="500"></textarea>
+          <div class="error-text" data-error="purchase.single_reason"></div>
+        </div>
+        <div class="field">
+          <label for="choice-reason" id="choice-label">选择理由</label>
+          <textarea id="choice-reason" name="purchase.choice_reason" maxlength="500"></textarea>
+          <div class="error-text" data-error="purchase.choice_reason"></div>
+        </div>
+        <div class="field">
+          <label for="purchase-notes">备注（可选）</label>
+          <textarea id="purchase-notes" name="purchase.notes" maxlength="500"></textarea>
+          <div class="error-text" data-error="purchase.notes"></div>
         </div>
       </fieldset>
 
