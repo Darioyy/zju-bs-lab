@@ -227,7 +227,7 @@ main:focus { outline: none; }
 body[aria-busy="true"]::before {
   content: "";
   position: fixed;
-  inset: 0 0 auto;
+  inset: 0 0 auto var(--nav);
   height: 2px;
   background: var(--primary);
   z-index: 10;
@@ -235,10 +235,12 @@ body[aria-busy="true"]::before {
 
 @media (prefers-reduced-motion: no-preference) {
   button, a, input, select, textarea, tr { transition: background-color .14s, color .14s, border-color .14s; }
-  #nav { view-transition-name: navigation; }
-  ::view-transition-group(*) { animation-duration: .16s; }
-  ::view-transition-old(root) { animation: .1s ease-out both leave-page; }
-  ::view-transition-new(root) { animation: .17s ease-out both enter-page; }
+  /* 只为正文生成过渡快照，固定侧栏始终由原节点显示。 */
+  :root { view-transition-name: none; }
+  main { view-transition-name: content; }
+  ::view-transition-group(content) { animation-duration: .16s; }
+  ::view-transition-old(content) { animation: .1s ease-out both leave-page; }
+  ::view-transition-new(content) { animation: .17s ease-out both enter-page; }
   @keyframes leave-page { to { opacity: 0; } }
   @keyframes enter-page { from { opacity: 0; transform: translateY(4px); } }
 }

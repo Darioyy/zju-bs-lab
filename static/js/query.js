@@ -135,7 +135,7 @@ export async function requestList(params, scope, emptyText) {
     preview.scrollTop = 0;
     try {
       const d = await api('GET', '/requests/' + r.id);
-      if (turn === selection && !signal.aborted) preview.replaceChildren(requestView(d, viewer, true));
+      if (turn === selection && !signal.aborted) preview.replaceChildren(requestView(d, viewer.id, true));
     } catch (err) {
       if (turn === selection && !signal.aborted) preview.replaceChildren(err.message, '　',
         el('a', { href: 'detail.html?id=' + r.id }, '打开详情'));

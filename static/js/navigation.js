@@ -57,6 +57,10 @@ async function navigateTo(href, mode = 'push') {
     };
     if (page && document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
       const transition = document.startViewTransition(render);
+      // 连续切页和超时跳过都会取消动画。页面加载的错误仍由 updateCallbackDone 传出。
+      transition.ready.catch(err => {
+        if (err.name !== 'AbortError') console.error(err);
+      });
       // 慢网时及时展示加载状态，避免长时间停在上一页。
       const timer = setTimeout(() => transition.skipTransition(), 280);
       try {

@@ -40,7 +40,7 @@ python -m pytest -q
 docker stop approval_v1_check
 ```
 
-浏览器回归另用一套 1.1 的空卷和已安装 Edge 的环境。需安装 Playwright、Pillow。执行 `python tests/browser.py layout history custom flow` 会新增模拟单据与账号。记下三笔费用的单号，重建同项目的容器并保留卷后运行 `python tests/browser.py persist 单号`。脚本固定使用 127.0.0.1:18753。
+浏览器回归另用一套 1.1 的空卷和已安装 Edge 的环境。需安装 Playwright、Pillow。执行 `python tests/browser.py layout rail history custom flow` 会新增模拟单据与账号。其中 `rail` 在开启动画的情况下检查切页期间的侧栏、待办角标及移动端菜单。记下三笔费用的单号，重建同项目的容器并保留卷后运行 `python tests/browser.py persist 单号`。脚本固定使用 127.0.0.1:18753。
 
 ## 2. 配置
 

@@ -1,7 +1,7 @@
 """浏览器回归测试，只对本机独立演示卷运行。需要 Edge、Playwright 和 Pillow。
 
 在仓库根目录从独立新卷启动部署版 Compose，仅将 nginx 映射到 127.0.0.1:18753。
-python tests/browser.py layout history custom flow
+python tests/browser.py layout rail history custom flow
 脚本写入演示账号、模板和新单据，不清库。默认不留截图，可加 --screens。
 重建容器保留卷后，按 flow 输出的三笔费用单号运行 python tests/browser.py persist 单号。
 """
@@ -337,6 +337,77 @@ def flow():
     m.wait_for_selector(".timeline .withdraw")
     assert not m.locator("#decision-form").count()
     print("撤回与原待办失效通过")
+    open_page(p, "detail.html?id=" + duplicate)
+    p.get_by_role("button", name="复制为新草稿").click()
+    p.wait_for_selector("#request-form:not([inert])")
+    copied = p.url.split("id=")[-1]
+    assert copied.isdigit() and copied != duplicate
+    p.set_viewport_size(dict(width=1440, height=900))
+    open_page(p, "index.html?q=%23" + copied)
+    p.locator("#preview").get_by_role("link", name="查看原申请 #" + duplicate, exact=True).click()
+    expect(p.locator(".topline .badge")).to_have_text("已驳回")
+    assert p.url.endswith("detail.html?id=" + duplicate)
+    print("复制被驳回的申请、列表预览追溯原单通过")
+
+
+def rail():
+    """正常动画下切页。只采样固定的品牌区，避开会变色的菜单选项。"""
+    from io import BytesIO
+    from PIL import Image
+
+    p = account("wangfang", 1440)
+    p.emulate_media(reduced_motion="no-preference")
+    expect(p.locator("#todo-count")).to_be_visible()
+    p.evaluate("document.fonts.ready")
+    original = p.query_selector("#rail")
+    # 推迟新计数，检查切页是否丢弃仍有效的角标。
+    p.evaluate("""() => {
+        const fetch = window.fetch;
+        const paused = new Promise(resolve => { window.resumeUpdates = resolve; });
+        window.fetch = async (...args) => {
+            if (args[0] === '/api/notifications/updates') {
+                await paused;
+            }
+            return fetch(...args);
+        };
+    }""")
+
+    def brand_visible():
+        data = p.screenshot(clip=dict(x=12, y=22, width=150, height=48))
+        with Image.open(BytesIO(data)) as image:
+            return image.convert("L").getextrema()[0] < 140
+
+    assert brand_visible()
+    p.click('#rail > a[href="statistics.html"]')
+    p.wait_for_url("**/statistics.html")
+    frames = [brand_visible() for _ in range(8)]
+    assert all(frames), ("切页期间品牌区空白", frames)
+    assert original.evaluate("node => node === document.getElementById('rail')")
+    assert p.locator("#todo-count").is_visible()
+    p.evaluate("resumeUpdates()")
+    expect(p.locator("#rail [aria-current=page]")).to_have_attribute("href", "statistics.html")
+    p.set_viewport_size(dict(width=390, height=844))
+    p.click("#nav > button")
+    p.click('#rail > a[href="todo.html"]')
+    expect(p.locator("#rail")).to_be_hidden()
+    p.set_viewport_size(dict(width=1440, height=900))
+    expect(p.locator("#rail")).to_be_visible()
+    expect(p.locator("#rail [aria-current=page]")).to_have_attribute("href", "todo.html")
+    # 同时覆盖后一页取代前一页的动画，以及网络延迟触发的主动跳过。
+    p.evaluate("""() => {
+        const fetch = window.fetch;
+        window.fetch = async (...args) => {
+            if (args[0] === '/api/me') await new Promise(resolve => setTimeout(resolve, 350));
+            return fetch(...args);
+        };
+    }""")
+    p.evaluate("navigateTo('statistics.html'); void 0")
+    p.wait_for_url("**/statistics.html")
+    p.evaluate("navigateTo('password.html')")
+    expect(p.locator("#profile")).to_contain_text("王芳")
+    assert original.evaluate("node => node === document.getElementById('rail')")
+    p.context.close()
+    print("侧栏连续显示、角标保留、选中项、手机菜单和慢网连续切页通过")
 
 
 def history():
@@ -464,6 +535,8 @@ if __name__ == "__main__":
         try:
             if "layout" in sys.argv:
                 layout()
+            if "rail" in sys.argv:
+                rail()
             if "persist" in sys.argv:
                 persist(str(int(sys.argv[sys.argv.index("persist") + 1])))
             if "history" in sys.argv:

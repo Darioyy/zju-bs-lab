@@ -245,18 +245,13 @@ function navIcon(key) {
   return svg;
 }
 
-// 取当前用户并画导航栏，没登录会被 api() 带到登录页
-async function initPage() {
-  const user = await api('GET', '/me');
-  const here = location.pathname.split('/').pop() || 'index.html';
-  const signal = pageRequests.signal;
-  const nav = document.getElementById('nav');
-  const link = (key, label, count) => {
-    const href = key + '.html';
-    const active = here === href;
-    return el('a', { href, class: active ? 'active' : null, 'aria-current': active ? 'page' : null },
-      navIcon(key), el('span', {}, label), count && el('b', { id: count, class: 'count', hidden: true }));
-  };
+// 侧栏的生命周期跟随工作区，不跟随每一页的请求。
+const mobileNav = matchMedia('(max-width: 860px)');
+let navIdentity;
+
+function buildNav(nav, user) {
+  const link = (key, label, count) => el('a', { href: key + '.html' },
+    navIcon(key), el('span', {}, label), count && el('b', { id: count, class: 'count', hidden: true }));
   const panel = el('nav', { id: 'rail', 'aria-label': '工作区' },
     el('div', { class: 'brand' }, el('img', { src: 'icon.svg', alt: '' }), el('span', {}, '审批系统')),
     user.department_id !== null && link('form', '新建申请'),
@@ -269,16 +264,34 @@ async function initPage() {
         el('span', {}, user.display_name, el('small', {}, user.department_name || '系统管理'))),
       el('div', {}, el('a', { href: 'password.html' }, '个人信息'),
         el('button', { class: 'link', onclick: logout }, '退出'))));
-  const mobile = matchMedia('(max-width: 860px)');
   const sync = () => {
-    if (mobile.matches) panel.setAttribute('popover', 'auto');
+    if (mobileNav.matches) panel.setAttribute('popover', 'auto');
     else panel.removeAttribute('popover');
   };
   sync();
-  mobile.addEventListener('change', sync, { signal });
+  mobileNav.onchange = sync;
   nav.replaceChildren(el('button', { popovertarget: 'rail', 'aria-label': '导航' }, navIcon('menu')),
     el('span', {}, '审批系统'), el('a', { href: 'notifications.html', 'aria-label': '通知' },
       navIcon('notifications'), el('b', { id: 'mobile-count', hidden: true })), panel);
+}
+
+async function initPage() {
+  const signal = pageRequests.signal;
+  const user = await api('GET', '/me');
+  signal.throwIfAborted();
+  const nav = document.getElementById('nav');
+  const identity = JSON.stringify([user.id, user.role, user.department_id, user.department_name, user.display_name]);
+  if (identity !== navIdentity || !nav.querySelector('#rail')) {
+    buildNav(nav, user);
+    navIdentity = identity;
+  }
+  const here = location.pathname.split('/').pop() || 'index.html';
+  for (const link of nav.querySelectorAll('#rail > a')) {
+    const active = link.getAttribute('href') === here;
+    link.classList.toggle('active', active);
+    if (active) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
   import('./updates.js').then(({ watch }) => {
     if (!signal.aborted) watch(user, signal);
   }).catch(() => {
