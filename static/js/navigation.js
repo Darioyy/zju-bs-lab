@@ -1,5 +1,5 @@
 // 仅接管本站工作区页面。登录、退出、外部链接及新标签页仍走浏览器原生导航。
-const pages = new Set(['index', 'todo', 'form', 'detail', 'admin', 'password']);
+const pages = new Set(['index', 'todo', 'form', 'detail', 'admin', 'password', 'notifications', 'statistics']);
 let navigation;
 let renderedUrl = location.href;
 

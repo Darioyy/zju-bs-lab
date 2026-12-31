@@ -18,13 +18,16 @@
         <button type="button" data-tab="done" aria-pressed="false">已处理</button>
       </div>
     </div>
-    <div class="table-wrap">
+    <form id="filters" class="query"></form>
+    <p id="loading" role="status">加载中…</p>
+    <div class="table-wrap" hidden>
       <table>
         <thead><tr></tr></thead>
         <tbody></tbody>
       </table>
     </div>
     <div id="empty" class="empty" hidden></div>
+    <nav id="pager" aria-label="列表分页"></nav>
   </main>
   <script src="js/common.js"></script>
   <script src="js/navigation.js"></script>

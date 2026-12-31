@@ -13,11 +13,10 @@
     <div id="message" role="status" aria-live="polite"></div>
     <div class="toolbar">
       <h1>我的申请</h1>
-      <select id="status-filter">
-        <option value="">全部状态</option>
-      </select>
     </div>
-    <div class="table-wrap">
+    <form id="filters" class="query"></form>
+    <p id="loading" role="status">加载中…</p>
+    <div class="table-wrap" hidden>
       <table>
         <thead>
           <tr><th>编号</th><th>类型</th><th>标题</th><th>状态</th><th>更新时间</th></tr>
@@ -29,6 +28,7 @@
       <p id="empty-text"></p>
       <a id="empty-new" class="button primary" href="form.html" hidden>新建申请</a>
     </div>
+    <nav id="pager" aria-label="列表分页"></nav>
   </main>
   <script src="js/common.js"></script>
   <script src="js/navigation.js"></script>

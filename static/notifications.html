@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>通知中心 - 审批系统</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <header id="nav"></header>
+  <main>
+    <div id="message" role="status" aria-live="polite"></div>
+    <div class="toolbar">
+      <h1>通知中心</h1>
+      <div class="tabs">
+        <button data-view="all">全部</button>
+        <button data-view="unread">未读</button>
+      </div>
+    </div>
+    <ul id="notices" aria-label="站内通知"></ul>
+    <div class="empty" id="empty" hidden></div>
+    <nav id="pager" aria-label="通知分页"></nav>
+    <p id="loading" role="status">加载中…</p>
+  </main>
+  <script src="js/common.js"></script>
+  <script src="js/navigation.js"></script>
+</body>
+</html>

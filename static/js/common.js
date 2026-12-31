@@ -29,7 +29,7 @@ class ApiError extends Error {
   }
 }
 
-async function api(method, path, body) {
+async function api(method, path, body, withTotal = false) {
   const options = { method, headers: {}, signal: pageRequests.signal };
   if (body instanceof File) {
     options.headers['Content-Type'] = 'application/octet-stream';
@@ -53,6 +53,7 @@ async function api(method, path, body) {
     location.href = 'login.html?next=' + encodeURIComponent(location.pathname + location.search);
   }
   if (!res.ok) throw new ApiError(res.status, data && data.detail);
+  if (withTotal) return { rows: data, total: Number(res.headers.get('X-Total-Count')) };
   return data;
 }
 
@@ -161,7 +162,7 @@ function progressText(r) {
 function formatTime(iso) {
   if (!iso) return '';
   return new Date(iso).toLocaleString('zh-CN', {
-    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
+    timeZone: 'Asia/Shanghai', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false,
   });
 }
 
@@ -191,6 +192,17 @@ function loadTodoCount() {
   api('GET', '/requests/todo/count').then((d) => setTodoCount(d.count)).catch(() => {});
 }
 
+function setUnreadCount(n) {
+  const badge = document.getElementById('unread-count');
+  if (!badge) return;
+  badge.textContent = n;
+  badge.hidden = n === 0;
+}
+
+function loadUnreadCount() {
+  api('GET', '/notifications/count').then((d) => setUnreadCount(d.count)).catch(() => {});
+}
+
 async function logout() {
   await api('POST', '/logout').catch(() => {});
   location.href = 'login.html';
@@ -207,6 +219,8 @@ async function initPage() {
     link('index.html', '我的申请'),
     link('todo.html', '待我审批', el('span', { id: 'todo-count', class: 'count', hidden: true })),
     user.department_id !== null && link('form.html', '新建申请'),
+    link('notifications.html', '通知', el('span', { id: 'unread-count', class: 'count', hidden: true })),
+    link('statistics.html', '统计'),
     user.role === 'admin' && link('admin.html', '管理'),
     // 姓名和退出放在一起，窄屏折行时一起换到第二行
     el('span', { class: 'account' },
@@ -214,8 +228,9 @@ async function initPage() {
       link('password.html', '个人信息'),
       el('button', { class: 'link', onclick: logout }, '退出')),
   ].filter(Boolean));
-  // 待我审批页自己会取列表，用列表的长度就行，不用再请求一次
-  if (here !== 'todo.html') loadTodoCount();
+  // 筛选结果和分页长度都不能代替全量待办数。
+  loadTodoCount();
+  if (here !== 'notifications.html') loadUnreadCount();
   showFlash();
   return user;
 }

@@ -273,6 +273,7 @@ export default function mount(params) {
     try {
       const r = await api('POST', `/requests/${requestId}/${action}`, { version: current.version, ...extra });
       render(r);
+      if (action === 'withdraw') loadUnreadCount();
       showMessage(DONE_TEXT[action](r), 'ok');
       return true;
     } catch (err) {
