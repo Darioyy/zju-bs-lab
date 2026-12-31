@@ -12,6 +12,44 @@
   <main>
     <div id="message" role="status" aria-live="polite"></div>
 
+    <section id="templates" hidden>
+      <div class="toolbar">
+        <h2>流程模板</h2>
+        <button type="button" id="template-new">新建模板</button>
+      </div>
+      <form id="template-form" class="card" hidden>
+        <h3 id="template-heading"></h3>
+        <div class="row">
+          <div class="field">
+            <label for="template-name">模板名称</label>
+            <input id="template-name" name="name" maxlength="60" required>
+          </div>
+          <div class="field">
+            <label for="template-dept">适用部门</label>
+            <select id="template-dept" name="department_id" required></select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="template-description">使用说明</label>
+          <textarea id="template-description" name="description" maxlength="500" required></textarea>
+        </div>
+        <h3>表单字段</h3>
+        <small class="muted">标识用小写字母开头，可含数字和下划线。必填条件可引用前面的单选项。</small>
+        <div id="template-fields"></div>
+        <button type="button" id="add-field">添加字段</button>
+        <h3>审批顺序</h3>
+        <small class="muted">至少两级，每级由不同的人审批。申请人不能审批自己的申请。</small>
+        <div id="template-nodes"></div>
+        <button type="button" id="add-node">添加节点</button>
+        <div id="template-error" role="alert" class="error-text"></div>
+        <div class="buttons">
+          <button class="primary" id="publish-template">发布</button>
+          <button type="button" id="cancel-template">取消</button>
+        </div>
+      </form>
+      <div id="template-list"></div>
+    </section>
+
     <section id="departments" hidden>
       <div class="toolbar">
         <h2>部门</h2>

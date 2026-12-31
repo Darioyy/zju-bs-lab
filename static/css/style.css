@@ -95,7 +95,7 @@ h2 { font-size: 16px; margin: 24px 0 8px; }
 #message.ok { display: block; background: #dafbe1; color: var(--ok); }
 
 /* 表格。外面套一层 .table-wrap，手机上表格放不下时在框里横向滚动，整页不跟着变宽 */
-.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.table-wrap { position: relative; overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
 tbody tr:last-child td { border-bottom: 0; }
 table { width: 100%; border-collapse: collapse; background: #fff; }
 th, td { padding: 13px 14px; border-bottom: 1px solid var(--line); text-align: left; }
@@ -304,6 +304,36 @@ dl.info dd { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
 
 /* 管理页 */
 section + section { margin-top: 32px; }
+.template-row, .template-summary, .row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+.template-row, .template-summary { border-top: 1px solid var(--line); padding: 12px 0; }
+.template-row label { color: var(--muted); flex: 1 1 115px; min-width: 0; }
+.template-row :is(input, select) { margin-top: 4px; min-width: 0; color: var(--text); }
+.template-row .row-actions { margin-top: 24px; flex: 0 0 108px; justify-content: flex-end; }
+#template-form button + h3 { margin-top: 24px; }
+#template-fields .template-row { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)) 108px; }
+#template-fields .template-row .row-actions { grid-column: 6; }
+.template-summary strong { flex: 1 1 180px; overflow-wrap: anywhere; }
+#template-error { font-size: 14px; margin-top: 12px; }
+#custom-fields, dl.info dt, .flow .name { overflow-wrap: anywhere; }
+#custom-fields input[type=file] { margin-top: 6px; }
+#custom-fields .error-text:empty { display: none; }
+.flow .name { max-width: 100%; }
+.flow:has(li:nth-child(6)) { flex-direction: column; padding: 14px; gap: 8px; }
+.flow:has(li:nth-child(6)) li { flex-direction: row; text-align: left; gap: 12px; }
+.flow:has(li:nth-child(6)) .dot { flex-shrink: 0; }
+.flow:has(li:nth-child(6)) .name { margin: 0; }
+.flow:has(li:nth-child(6)) li::before { display: none; }
+@media (max-width: 840px) {
+  #template-fields .template-row { display: flex; }
+  .template-row label { flex-basis: 42%; }
+  .template-row .row-actions { margin-top: 0; }
+  .template-summary strong { flex-basis: 100%; }
+}
 section .card { margin-bottom: 16px; }
 .card h3 { font-size: 15px; margin: 0 0 12px; }
 tr.inactive td { color: var(--muted); }

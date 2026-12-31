@@ -1,9 +1,12 @@
+import { templateManager } from './templates.js';
+
 export default function mount(params) {
   // 管理部门和用户，只有管理员能进。点表格的一行编辑（用户表还有「修改」按钮），「新建」按钮新建
 
   const deptForm = document.getElementById('dept-form');
   const userForm = document.getElementById('user-form');
   const passwordForm = document.getElementById('password-form');
+  const templates = templateManager(done);
 
   let me = null;
   let departments = [];
@@ -19,13 +22,15 @@ export default function mount(params) {
   }
 
   async function load() {
-    const [depts, accounts, audit] = await Promise.all([
+    const [depts, accounts, audit, definitions] = await Promise.all([
       api('GET', '/admin/departments'), api('GET', '/admin/users'), api('GET', '/admin/audit'),
+      api('GET', '/admin/templates'),
     ]);
     departments = depts;
     users = accounts;
     const labels = { username: '账号', display_name: '姓名', department_id: '部门编号', role: '主角色',
-      extra_roles: '兼任', pending: '待确认', is_active: '启用', name: '部门', manager_id: '经理编号' };
+      extra_roles: '兼任', pending: '待确认', is_active: '启用', name: '名称', manager_id: '经理编号',
+      revision: '版本', enabled: '启用' };
     const value = (v) => {
       if (Array.isArray(v)) return v.map((r) => TEXT.role[r]).join('、') || '无';
       if (typeof v === 'boolean') return v ? '是' : '否';
@@ -41,6 +46,7 @@ export default function mount(params) {
     document.getElementById('audit').hidden = !audit.length;
     renderDepartments();
     renderUsers();
+    templates.render(definitions, departments, users);
   }
 
   function done(text) {

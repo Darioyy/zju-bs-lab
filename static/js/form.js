@@ -1,4 +1,5 @@
 import { fileEditor } from './attachments.js';
+import { customEditor } from './custom.js';
 import { expenseEditor } from './expense.js';
 import { purchaseEditor } from './purchase.js';
 
@@ -8,6 +9,8 @@ export default function mount(params) {
   const form = document.getElementById('request-form');
   const field = (name) => form.elements[name];
   const files = fileEditor(form);
+  const custom = customEditor(form, files);
+  const requestType = () => custom.active() ? 'custom' : field('type').value;
   const expense = expenseEditor(form, files);
   const purchase = purchaseEditor(form, files);
   const travelFields = ['origin', 'destination', 'start_at', 'end_at', 'purpose', 'companions', 'transport', 'budget'];
@@ -18,7 +21,8 @@ export default function mount(params) {
   const clientKey = uuid4();
 
   function switchType() {
-    const type = field('type').value;
+    const type = requestType();
+    custom.show();
     document.getElementById('leave-fields').hidden = type !== 'leave';
     document.getElementById('travel-fields').hidden = type !== 'travel';
     document.getElementById('purchase-fields').hidden = type !== 'purchase';
@@ -27,7 +31,7 @@ export default function mount(params) {
   }
 
   function collect() {
-    const type = field('type').value;
+    const type = requestType();
     const body = { title: field('title').value.trim() };
     if (type === 'leave') {
       body.leave = {
@@ -37,6 +41,8 @@ export default function mount(params) {
         days: field('leave.days').value.trim(),
         reason: field('leave.reason').value.trim(),
       };
+    } else if (type === 'custom') {
+      body.custom = custom.collect();
     } else if (type === 'purchase') {
       body.purchase = purchase.collect();
     } else if (type === 'travel') {
@@ -111,6 +117,7 @@ export default function mount(params) {
   async function save(andSubmit) {
     const body = collect();
     const errors = validate(body);
+    if (body.custom) Object.assign(errors, custom.errors(andSubmit));
     if (body.expense) Object.assign(errors, expense.errors(body.expense, andSubmit));
     if (body.purchase) Object.assign(errors, purchase.errors(body.purchase, andSubmit));
     if (files.error()) errors.attachments = files.error();
@@ -125,7 +132,7 @@ export default function mount(params) {
     try {
       let detail;
       if (requestId === null) {
-        const created = await api('POST', '/requests', { ...body, type: field('type').value, client_key: clientKey });
+        const created = await api('POST', '/requests', { ...body, type: requestType(), client_key: clientKey });
         requestId = created.id; // 记下来，提交失败后再点按钮就是修改，不会再新建
         history.replaceState(null, '', '?id=' + requestId); // 地址栏也带上 id，刷新后还是修改这一张
         detail = await api('GET', '/requests/' + requestId);
@@ -136,9 +143,9 @@ export default function mount(params) {
       }
       version = detail.version;
       await files.save(detail, (v) => { version = v; });
-      // 采购与报销都先保存草稿，上传完成后再把本地文件键替换成真实附件编号。
-      const type = field('type').value;
-      const editor = { purchase, expense }[type];
+      // 上传完成后再把本地文件键替换成真实附件编号。
+      const type = requestType();
+      const editor = { purchase, expense, custom }[type];
       if (editor) {
         const updated = editor.collect();
         if (JSON.stringify(updated) !== JSON.stringify(body[type])) {
@@ -166,6 +173,8 @@ export default function mount(params) {
     if (r.leave) {
       for (const key of ['kind', 'start_date', 'end_date', 'reason']) field('leave.' + key).value = r.leave[key];
       field('leave.days').value = String(r.leave.days);
+    } else if (r.custom) {
+      custom.fill(r.custom);
     } else if (r.purchase) {
       purchase.fill(r.purchase);
     } else if (r.travel) {
@@ -194,6 +203,7 @@ export default function mount(params) {
       version = r.version;
       fill(r);
     } else {
+      for (const t of await api('GET', '/templates')) custom.add(t);
       // toISOString 是 UTC 时间，早上 8 点前会变成昨天，所以用本地日期自己拼
       const d = new Date();
       const today = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;

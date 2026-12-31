@@ -12,6 +12,19 @@ export default function mount(params) {
       ['创建时间', formatTime(r.created_at)],
     ];
     if (r.submitted_at) rows.push(['提交时间', formatTime(r.submitted_at)]);
+    if (r.custom) {
+      const { template, revision, values } = r.custom;
+      rows.push(['流程模板', template.name + ' · v' + revision], ['使用说明', template.description]);
+      for (const field of template.fields) {
+        const value = Object.hasOwn(values, field.key) ? values[field.key] : null;
+        if (field.kind === 'file') {
+          const file = r.attachments.find((f) => f.id === value);
+          rows.push([field.label, file ? fileList(r.id, [file]) : '未上传']);
+        } else {
+          rows.push([field.label, value === null ? '未填写' : value + (field.kind === 'number' ? ' 元' : '')]);
+        }
+      }
+    }
     if (r.leave) {
       rows.push(
         ['请假类型', TEXT.kind[r.leave.kind]],
@@ -57,7 +70,7 @@ export default function mount(params) {
     return el('dl', { class: 'info' }, rows.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
   }
 
-  const APPROVER = { manager: '部门经理', finance: '财务', executive: '企业负责人' };
+  const APPROVER = { manager: '部门经理', finance: '财务', executive: '企业负责人', user: '指定用户' };
 
   function expenseDetail(r) {
     return el('section', { class: 'card purchase-detail' }, el('h2', {}, '费用明细'),
@@ -132,7 +145,7 @@ export default function mount(params) {
     const nodes = [flowNode(r.status === 'draft' ? 'current' : 'done', '提交', r.applicant_name)];
     for (const s of r.steps) {
       const record = records.find((a) => a.step === s.step);
-      const name = `第 ${s.step} 级`;
+      const name = r.custom?.template.nodes[s.step - 1].name || `第 ${s.step} 级`;
       if (record) {
         // 已办节点展示提交时冻结的人员姓名
         nodes.push(flowNode(record.decision === 'approve' ? 'done' : 'rejected', name, record.approver_name));
@@ -193,6 +206,9 @@ export default function mount(params) {
   function render(r) {
     current = r;
     const evidence = new Set(r.purchase?.quotes.map((q) => q.attachment_id));
+    for (const f of r.custom?.template.fields || []) {
+      if (f.kind === 'file') evidence.add(r.custom.values[f.key]);
+    }
     for (const item of r.expense?.items || []) {
       for (const receipt of item.receipts) evidence.add(receipt.attachment_id);
     }
@@ -231,7 +247,7 @@ export default function mount(params) {
       return;
     }
     const form = document.getElementById('decision-form');
-    if (err.status === 422 && !form && (current?.purchase || current?.expense) && err.fields) {
+    if (err.status === 422 && !form && (current?.purchase || current?.expense || current?.custom) && err.fields) {
       showMessage('请修改草稿后提交。' + Object.values(err.fields).join('。'));
       setBusy(false);
       return;
