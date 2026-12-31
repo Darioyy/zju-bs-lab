@@ -1,10 +1,4 @@
-"""审批流程：状态机、走几级、谁能做什么。
-
-这里只有纯函数，不碰数据库和 HTTP，可以单独测试。
-user 和 req 都是字典，键名和数据库列名一致；req 还要带上 manager_id
-（申请人所在部门的经理），由 repositories/requests.py 查询时一起取出。
-查看权限还用到 approver_ids（在这张单上审批过的人），没带时按空列表处理。
-"""
+"""草稿按当前配置预览。提交后只按冻结的节点授权。"""
 
 from datetime import datetime, timezone
 
@@ -26,7 +20,7 @@ ACTION_TEXT = {
     "delete": "删除",
     "submit": "提交",
     "withdraw": "撤回",
-    "reopen": "重新编辑",
+    "reopen": "复制申请",
     "approve": "通过",
     "reject": "驳回",
 }
@@ -37,7 +31,7 @@ ALLOWED_FROM = {
     "delete": {"draft"},
     "submit": {"draft"},
     "withdraw": {"pending"},
-    "reopen": {"rejected"},
+    "reopen": {"rejected", "withdrawn"},
     "approve": {"pending"},
     "reject": {"pending"},
 }
@@ -72,8 +66,6 @@ def transition(req: dict, action: str, now: datetime | None = None) -> dict:
         return {"status": "rejected", "current_step": None, "finished_at": now}
     if action == "withdraw":
         return {"status": "withdrawn", "current_step": None, "finished_at": now}
-    if action == "reopen":
-        return {"status": "draft", "finished_at": None}
     raise ValueError(f"未知操作 {action}")
 
 
@@ -81,54 +73,22 @@ def is_applicant(user: dict, req: dict) -> bool:
     return user["id"] == req["applicant_id"]
 
 
-def step_approver(req: dict, step: int) -> str:
-    """第 step 级由谁审："manager" 部门经理，"finance" 财务，"admin" 管理员。
-
-    部门没有经理，或者经理就是申请人时，第 1 级只能由管理员审。
-    管理员能代审任何一级，那是 can_approve 里的事，这里说的是这一级本来该谁审。
-    """
-    if step == 1:
-        if req["manager_id"] is None or req["manager_id"] == req["applicant_id"]:
-            return "admin"
-        return "manager"
-    if step == 2:
-        return "finance"
-    raise ValueError(f"没有第 {step} 级")
-
-
 def approvers(req: dict) -> list[str]:
-    """从第 1 级起每一级由谁审，详情页的流程条用。
-
-    提交过的单子按提交时定下的级数；草稿按类型算，也就是提交后要走的级数。
-    """
-    total = STEPS[req["type"]] if req["status"] == "draft" else req["total_steps"]
-    return [step_approver(req, step) for step in range(1, total + 1)]
+    """草稿的顺序规则。经理本人申请由企业负责人处理。"""
+    first = "executive" if req["manager_id"] == req["applicant_id"] else "manager"
+    return [first, "finance"][:STEPS[req["type"]]]
 
 
 def can_approve(user: dict, req: dict) -> bool:
-    """user 能不能审当前这一级。"""
-    if req["status"] != "pending" or is_applicant(user, req):
-        return False
-    if user["role"] == "admin":
-        return True
-    approver = step_approver(req, req["current_step"])
-    if approver == "manager":
-        return user["id"] == req["manager_id"]
-    return approver == "finance" and user["role"] == "finance"
+    return (req["status"] == "pending" and not is_applicant(user, req)
+            and any(s["step"] == req["current_step"] and s["approver_id"] == user["id"]
+                    for s in req["steps"]))
 
 
 def can_view(user: dict, req: dict) -> bool:
     if is_applicant(user, req):
         return True
-    if req["status"] == "draft":
-        return False
-    if user["role"] == "admin" or user["id"] == req["manager_id"]:
-        return True
-    # 审批过这张单的人，后来不再是审批人（换了经理、调了岗）也能看，
-    # 否则「已处理」列表里的单子点进去是 403
-    if user["id"] in req.get("approver_ids", ()):
-        return True
-    return req["type"] == "expense" and user["role"] == "finance"
+    return req["status"] != "draft" and any(s["approver_id"] == user["id"] for s in req["steps"])
 
 
 def allowed_actions(user: dict, req: dict) -> list[str]:

@@ -61,7 +61,7 @@ sequenceDiagram
     P->>R: POST /api/requests/1/approve {version: 2, comment}
     R->>R: deps.current_user：cookie 里的 token → 用户，找不到 401
     R->>S: decide(user, 1, version=2, "approve")
-    S->>D: 读单据和部门经理
+    S->>D: 读单据和审批节点快照
     S->>W: can_view？check_status？can_approve？
     W-->>S: 不满足就抛 403 / 409
     S->>D: 事务开始
@@ -85,6 +85,10 @@ erDiagram
     requests ||--o| expense_details : "报销明细"
     requests ||--o{ approvals : "审批记录"
     users ||--o{ approvals : "审批人"
+    requests ||--o{ request_steps : "顺序节点"
+    users ||--o{ request_steps : "实际审批人"
+    users ||--o{ admin_audit : "管理操作"
+    requests |o--o| requests : "复制来源"
 
     departments {
         int id PK
@@ -96,7 +100,10 @@ erDiagram
         varchar username UK
         varchar display_name
         text password_hash "pbkdf2_sha256"
-        varchar role "staff / finance / admin"
+        varchar email UK
+        bool pending
+        varchar role "staff / finance / executive / admin"
+        text[] extra_roles
         int department_id FK "管理员可以为空"
         bool is_active "停用只做标记"
     }
@@ -150,9 +157,11 @@ erDiagram
 
 几个设计上的选择：
 
-- **部门经理不是角色**，是部门表上的 `manager_id`。换经理只改一处；停在第 1 级的单子审批时按部门表现查经理，所以换完自动转给新经理。
+- **实际审批人**在提交事务中确定。每一级保存人员编号、姓名、角色和规则。更改部门经理或角色只影响之后提交的申请。
+- **管理审计**与管理变更在同一事务内写入，记录操作者、对象、时间和变更前后字段，排除密码和会话。
+
 - **请假和报销共用 `requests` 表**，各自特有的字段放在明细表里，一对一。状态、版本号、审批记录这些两种单据一样的东西只写一套。
-- **审批记录带轮次 `round`**。被驳回后重新提交是新的一轮，之前几轮的记录保留，详情页能看到全部历史。
+- **原单与副本**通过 source_request_id 关联。每份终态申请最多有一份直接副本，删除未提交的副本不影响原单、节点或审批历史。
 - **`login_failures` 不引用 `users`**：不存在的用户名也要计数，见 5.5 节。
 - 约束尽量放进数据库：驳回必须写理由、请假天数是半天的倍数且不超过日期跨度、审批中必须有当前级且不超过总级数等，`db/schema.sql` 里都有 CHECK。`tests/api/test_constraints.py` 绕过后端直接写库，验证这些语句都会被拒绝。
 
@@ -162,14 +171,14 @@ erDiagram
 
 - `ALLOWED_FROM`：每个操作只能在哪些状态下做。`check_status` 不满足就抛 409。
 - `transition`：返回这次操作要写回的字段，例如提交时 `round + 1`、`current_step = 1`、按类型定 `total_steps`。
-- `step_approver`：第几级本来该谁审。部门没有经理、或者经理就是申请人时，第 1 级由管理员审。
+- 草稿展示角色预览。提交时由 _freeze_steps 将人员写入 request_steps，无法解析时整个事务回滚。
 - `can_view`、`can_approve`、`allowed_actions`：谁能看、谁能审、详情页显示哪些按钮。
 
-待我审批的列表用 SQL 查（`repositories/requests.py` 的 `TODO_WHERE`），条件必须和 `can_approve` 一致，两处的注释互相指着，改一处要同时改另一处；`tests/test_workflow.py` 的 `test_step_approver_matches_can_approve` 和接口测试一起保证它们对得上。
+列表与数量共用 TODO_WHERE。当前节点的人员编号必须等于登录用户，排除自审。接口测试同时检查待办、详情及操作权限。
 
 ## 4. 并发控制
 
-可能同时发生的事：两个人同时审批同一张单；经理点通过的同时申请人点撤回；网络慢时连点保存；同一个页面开了两个标签页各改各的。
+可能同时发生的事：同一个人在两个窗口审批同一张单；经理点通过的同时申请人点撤回；网络慢时连点保存；同一个页面开了两个标签页各改各的。
 
 | 手段 | 在哪里 | 挡住什么 |
 |---|---|---|

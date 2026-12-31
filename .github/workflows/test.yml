@@ -52,7 +52,7 @@ jobs:
         run: >-
           curl -fsS -X POST http://localhost:8000/api/login
           -H "Content-Type: application/json"
-          -d '{"username": "chenjie", "password": "123456"}'
+          -d '{"username": "chenjie", "password": "Demo2026"}'
       - name: 失败时打印日志
         if: failure()
         run: docker compose logs
@@ -78,7 +78,7 @@ jobs:
         run: >-
           curl -fsS -X POST http://localhost/api/login
           -H "Content-Type: application/json"
-          -d '{"username": "chenjie", "password": "123456"}'
+          -d '{"username": "chenjie", "password": "Demo2026"}'
       - name: nginx 压缩了 js
         run: >-
           curl -fsS -o /dev/null -D - -H "Accept-Encoding: gzip"

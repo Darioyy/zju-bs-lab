@@ -26,7 +26,7 @@ TEST_DATABASE_URL = os.environ.get(
     "TEST_DATABASE_URL", "postgresql://postgres:postgres@localhost:5432/approval_test"
 )
 
-PASSWORD = "123456"  # 演示账号的密码
+PASSWORD = "Demo2026"  # 演示账号的密码
 
 
 def _create_database_if_missing(url: str) -> None:

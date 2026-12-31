@@ -1,9 +1,9 @@
 :root {
-  --text: #1f2328;
+  --text: #19283b;
   --muted: #656d76;
-  --line: #d0d7de;
-  --bg: #f6f8fa;
-  --primary: #0969da;
+  --line: #dbe2eb;
+  --bg: #f5f7fb;
+  --primary: #195dcc;
   --danger: #cf222e;
   --ok: #1a7f37;
 }
@@ -41,16 +41,30 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--primary); outli
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 4px 20px;
-  padding: 0 24px;
-  min-height: 52px;
+  gap: 6px 12px;
+  padding: 0 max(20px, calc((100% - 928px) / 2));
+  min-height: 62px;
   background: #fff;
   border-bottom: 1px solid var(--line);
 }
-#nav .brand { font-weight: 600; }
+#nav .brand { font-size: 17px; font-weight: 700; margin-right: 12px; }
+#nav .brand::before {
+  content: "✓";
+  display: inline-grid;
+  place-items: center;
+  margin-right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  color: white;
+  background: var(--primary);
+}
+#nav a { padding: 6px 10px; border-radius: 7px; }
+#nav a:hover { background: var(--bg); text-decoration: none; }
+#nav a.active { background: #eaf1ff; }
 #nav a { color: var(--text); }
 #nav a.active { color: var(--primary); font-weight: 600; }
-#nav .account { margin-left: auto; display: flex; gap: 12px; }
+#nav .account { margin-left: auto; display: flex; align-items: center; gap: 10px; }
 #nav .who { color: var(--muted); }
 #nav .count {
   margin-left: 4px;
@@ -62,15 +76,18 @@ a:focus-visible, button:focus-visible { outline: 2px solid var(--primary); outli
   color: #fff;
 }
 @media (max-width: 600px) {
-  #nav { gap: 4px 14px; padding: 8px 16px; }
+  #nav { gap: 6px; padding: 13px 14px; }
+  #nav .brand { width: 100%; }
+  #nav .account { margin-left: 0; }
+  #nav a { padding: 6px; }
 }
 
-main { max-width: 960px; margin: 24px auto; padding: 0 16px; }
+main { max-width: 960px; margin: 32px auto; padding: 0 16px; }
 
 h1 { font-size: 20px; margin: 0 0 16px; }
 h2 { font-size: 16px; margin: 24px 0 8px; }
 
-.card { background: #fff; border: 1px solid var(--line); border-radius: 6px; padding: 20px; }
+.card { background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 22px; }
 
 /* 提示条 */
 #message { display: none; margin-bottom: 16px; padding: 10px 14px; border-radius: 6px; }
@@ -78,10 +95,11 @@ h2 { font-size: 16px; margin: 24px 0 8px; }
 #message.ok { display: block; background: #dafbe1; color: var(--ok); }
 
 /* 表格。外面套一层 .table-wrap，手机上表格放不下时在框里横向滚动，整页不跟着变宽 */
-.table-wrap { overflow-x: auto; }
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+tbody tr:last-child td { border-bottom: 0; }
 table { width: 100%; border-collapse: collapse; background: #fff; }
-th, td { padding: 10px 12px; border-bottom: 1px solid var(--line); text-align: left; }
-th { color: var(--muted); font-weight: 500; background: var(--bg); white-space: nowrap; }
+th, td { padding: 13px 14px; border-bottom: 1px solid var(--line); text-align: left; }
+th { color: var(--muted); font-weight: 500; background: #fafbfd; white-space: nowrap; }
 /* 窄屏时只有标题折行，其他列保持一行，放不下就在框里横向滚动 */
 @media (max-width: 600px) {
   th, td { padding: 8px 6px; white-space: nowrap; }
@@ -124,6 +142,7 @@ tbody tr.link:hover td.title a { color: var(--primary); }
 .row .field { flex: 1; }
 .row .field.wide { flex: 3; }
 /* 只用来分组、不要边框的 fieldset。页面有 CSP，不能写内联 style，样式都放这里 */
+fieldset.plain.extra-roles { margin-bottom: 18px; }
 fieldset.plain { border: none; padding: 0; margin: 0; min-width: 0; }
 @media (max-width: 600px) { .row { flex-direction: column; gap: 0; } }
 input, select, textarea {
@@ -256,3 +275,35 @@ td.ops button + button { margin-left: 12px; }
 .login .card { margin-top: 12px; }
 @media (max-width: 600px) { .login { margin: 48px auto; } }
 .login button { width: 100%; margin-top: 8px; }
+
+html { scrollbar-gutter: stable; }
+main:focus { outline: none; }
+.card, .table-wrap { box-shadow: 0 2px 6px rgb(35 55 85 / 3%); }
+.center { text-align: center; }
+.muted, .profile dt, .extra-roles legend { color: var(--muted); }
+.extra-roles label { margin-right: 18px; }
+.extra-roles input { width: auto; accent-color: var(--primary); }
+.profile { display: grid; grid-template-columns: auto 1fr; gap: 10px 20px; }
+.profile dd { margin: 0; overflow-wrap: anywhere; }
+.login { max-width: 400px; }
+.register, #nav + .login { margin: 32px auto; }
+.register .field { margin-bottom: 4px; }
+.login .demo { line-height: 1.8; margin: 14px auto; }
+body[aria-busy="true"]::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: 2px;
+  background: var(--primary);
+  z-index: 10;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  button, a, input, select, textarea, tr { transition: background-color .14s, color .14s, border-color .14s; }
+  #nav { view-transition-name: navigation; }
+  ::view-transition-group(*) { animation-duration: .16s; }
+  ::view-transition-old(root) { animation: .1s ease-out both leave-page; }
+  ::view-transition-new(root) { animation: .17s ease-out both enter-page; }
+  @keyframes leave-page { to { opacity: 0; } }
+  @keyframes enter-page { from { opacity: 0; transform: translateY(4px); } }
+}

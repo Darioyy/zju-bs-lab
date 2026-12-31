@@ -1,11 +1,11 @@
 """管理部门和用户的接口测试。演示数据见 db/seed.sql：
 
-  部门 1 技术部（经理张伟） 2 市场部（经理李娜） 3 财务部（经理王芳）
+  部门 1 研发部（经理张伟） 2 市场部（经理李娜） 3 财务部（经理王芳）
   用户 1 admin  2 zhangwei  3 lina  4 wangfang（财务）  5 chenjie  6 liuyang
 """
 
 NEW_USER = {"username": "zhaolei", "display_name": "赵磊", "role": "staff",
-            "department_id": 1, "password": "abc123"}
+            "department_id": 1, "password": "abc12345"}
 
 
 def fields(r):
@@ -52,9 +52,9 @@ def test_only_admin(client):
 def test_lists(client):
     admin = client("admin")
     users = admin.get("/api/admin/users").json()
-    assert len(users) == 6
+    assert len(users) == 7
     assert all("password_hash" not in u for u in users)
-    assert user(admin, 2)["manages"] == "技术部"
+    assert user(admin, 2)["manages"] == "研发部"
     assert user(admin, 5)["manages"] is None
     tech = dept(admin, 1)
     assert tech["manager_name"] == "张伟"
@@ -77,14 +77,14 @@ def test_create_and_rename_department(client):
     assert r.status_code == 204
     assert dept(admin, new_id)["name"] == "人力资源部"
     # 改成别的部门的名字
-    r = admin.put(f"/api/admin/departments/{new_id}", json={"name": "技术部", "manager_id": None})
+    r = admin.put(f"/api/admin/departments/{new_id}", json={"name": "研发部", "manager_id": None})
     assert fields(r) == {"name"}
     assert admin.put("/api/admin/departments/999", json={"name": "x"}).status_code == 404
 
 
 def test_manager_must_be_active_member(client):
     admin = client("admin")
-    # 陈杰是技术部的，不能当市场部经理
+    # 陈杰是研发部的，不能当市场部经理
     r = admin.put("/api/admin/departments/2", json={"name": "市场部", "manager_id": 5})
     assert fields(r) == {"manager_id"}
     r = admin.put("/api/admin/departments/2", json={"name": "市场部", "manager_id": 999})
@@ -92,24 +92,24 @@ def test_manager_must_be_active_member(client):
     assert dept(admin, 2)["manager_id"] == 3
 
 
-def test_change_manager_moves_pending_requests(client):
-    # 1 号单停在技术部第 1 级。把技术部经理换成新来的赵磊，单子就转给赵磊审
+def test_change_manager_preserves_pending_requests(client):
+    # 1 号单停在研发部第 1 级。把研发部经理换成新来的赵磊，已提交的单据仍由张伟审批
     admin = client("admin")
     new_id = admin.post("/api/admin/users", json=NEW_USER).json()["id"]
-    r = admin.put("/api/admin/departments/1", json={"name": "技术部", "manager_id": new_id})
+    r = admin.put("/api/admin/departments/1", json={"name": "研发部", "manager_id": new_id})
     assert r.status_code == 204
 
-    assert 1 in todo_ids(login(client, "zhaolei", "abc123"))
-    assert 1 not in todo_ids(client("zhangwei"))
+    assert 1 not in todo_ids(login(client, "zhaolei", "abc12345"))
+    assert 1 in todo_ids(client("zhangwei"))
 
 
 def test_department_without_manager(client):
-    # 技术部不设经理时，第 1 级只有管理员能审
+    # 研发部不设经理时，旧单不变
     admin = client("admin")
-    r = admin.put("/api/admin/departments/1", json={"name": "技术部", "manager_id": None})
+    r = admin.put("/api/admin/departments/1", json={"name": "研发部", "manager_id": None})
     assert r.status_code == 204
-    assert 1 not in todo_ids(client("zhangwei"))
-    assert 1 in todo_ids(admin)
+    assert 1 in todo_ids(client("zhangwei"))
+    assert 1 not in todo_ids(admin)
 
 
 # 用户 ------------------------------------------------------------------
@@ -118,7 +118,7 @@ def test_create_user_andlogin(client):
     admin = client("admin")
     r = admin.post("/api/admin/users", json=NEW_USER)
     assert r.status_code == 201
-    c = login(client, "zhaolei", "abc123")
+    c = login(client, "zhaolei", "abc12345")
     me = c.get("/api/me").json()
     assert me["display_name"] == "赵磊"
     assert me["department_id"] == 1
@@ -128,7 +128,7 @@ def test_password_spaces_are_kept(client):
     admin = client("admin")
     admin.post("/api/admin/users", json={**NEW_USER, "password": " abc123 "})
     login(client, "zhaolei", " abc123 ")
-    r = client().post("/api/login", json={"username": "zhaolei", "password": "abc123"})
+    r = client().post("/api/login", json={"username": "zhaolei", "password": "abc12345"})
     assert r.status_code == 401
 
 
@@ -153,8 +153,8 @@ def test_edit_user(client):
     assert edit_user(admin, 5, role="finance", department_id=3, display_name="陈杰杰").status_code == 204
     u = user(admin, 5)
     assert (u["role"], u["department_id"], u["display_name"]) == ("finance", 3, "陈杰杰")
-    # 改完马上生效：陈杰现在是财务，能看别人的报销单
-    assert client("chenjie").get("/api/requests/3").status_code == 200
+    # 授予财务角色不增加旧单访问权
+    assert client("chenjie").get("/api/requests/3").status_code == 403
 
 
 def test_manager_cannot_leave_department(client):
@@ -178,7 +178,7 @@ def test_deactivate_and_activate(client):
     assert user(admin, 5)["is_active"] is False
     # 已登录的立刻失效，也登不进来
     assert chenjie.get("/api/me").status_code == 401
-    r = client().post("/api/login", json={"username": "chenjie", "password": "123456"})
+    r = client().post("/api/login", json={"username": "chenjie", "password": "Demo2026"})
     assert r.status_code == 401
     # 以前提交的单子还在，名字照常显示
     assert client("zhangwei").get("/api/requests/1").json()["applicant_name"] == "陈杰"
@@ -192,22 +192,22 @@ def test_cannot_deactivate_self_or_manager(client):
     assert admin.post("/api/admin/users/1/deactivate").status_code == 409
     r = admin.post("/api/admin/users/2/deactivate")
     assert r.status_code == 409
-    assert "技术部" in r.json()["detail"]
+    assert "研发部" in r.json()["detail"]
     assert admin.post("/api/admin/users/999/deactivate").status_code == 404
 
 
 def test_deactivated_user_cannot_be_manager(client):
     admin = client("admin")
     admin.post("/api/admin/users/5/deactivate")
-    r = admin.put("/api/admin/departments/1", json={"name": "技术部", "manager_id": 5})
+    r = admin.put("/api/admin/departments/1", json={"name": "研发部", "manager_id": 5})
     assert fields(r) == {"manager_id"}
 
 
 def test_reset_password(client):
     admin, chenjie = client("admin"), client("chenjie")
     assert fields(admin.post("/api/admin/users/5/password", json={"password": "123"})) == {"password"}
-    assert admin.post("/api/admin/users/5/password", json={"password": "newpass"}).status_code == 204
+    assert admin.post("/api/admin/users/5/password", json={"password": "newpass8"}).status_code == 204
     assert chenjie.get("/api/me").status_code == 401
-    r = client().post("/api/login", json={"username": "chenjie", "password": "123456"})
+    r = client().post("/api/login", json={"username": "chenjie", "password": "Demo2026"})
     assert r.status_code == 401
-    login(client, "chenjie", "newpass")
+    login(client, "chenjie", "newpass8")

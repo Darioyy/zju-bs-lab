@@ -4,8 +4,8 @@ from fastapi import APIRouter, Cookie, Response
 
 from .. import config
 from ..deps import SESSION_COOKIE, Conn, CurrentUser
-from ..responses import ErrorOut, UserOut, error_docs
-from ..schemas import LoginIn, PasswordChangeIn
+from ..responses import RegistrationDepartment, IdOut, ErrorOut, UserOut, error_docs
+from ..schemas import LoginIn, PasswordChangeIn, RegistrationIn
 from ..services import auth as service
 
 router = APIRouter(tags=["登录"])
@@ -53,3 +53,15 @@ def change_password(body: PasswordChangeIn, user: CurrentUser, conn: Conn,
                     session: Annotated[str | None, Cookie()] = None):
     """改自己的密码。原密码不对返回 422；改完其他地方的登录失效，当前这个保持登录。"""
     service.change_password(conn, user, session, body.old_password, body.new_password)
+
+
+@router.get("/register/departments", response_model=list[RegistrationDepartment])
+def registration_departments(conn: Conn):
+    """注册时仅列出部门编号和名称。"""
+    return conn.execute("SELECT id, name FROM departments ORDER BY id").fetchall()
+
+
+@router.post("/register", status_code=201, response_model=IdOut, responses=error_docs(422))
+def register(body: RegistrationIn, conn: Conn):
+    """申请加入部门，待管理员确认后才可登录。"""
+    return service.register(conn, body)

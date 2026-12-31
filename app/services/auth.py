@@ -1,8 +1,9 @@
-from psycopg import Connection
+from psycopg import Connection, errors
 
 from .. import config, security
 from ..errors import Invalid, TooManyAttempts, Unauthorized
 from ..repositories import login_failures, sessions, users
+from ..schemas import RegistrationIn
 
 # 用户名不存在时也算一次哈希，让两种失败的耗时差不多，
 # 别人就没法靠响应快慢判断某个用户名存不存在
@@ -15,7 +16,8 @@ LOCK_MINUTES = 15
 
 def public(user: dict) -> dict:
     """返回给前端的用户信息，不带密码哈希。"""
-    return {k: user[k] for k in ("id", "username", "display_name", "role", "department_id")}
+    return {k: user[k] for k in ("id", "username", "display_name", "role", "department_id",
+                                  "department_name", "email", "extra_roles")}
 
 
 def _locked(seconds: int) -> TooManyAttempts:
@@ -61,3 +63,17 @@ def change_password(conn: Connection, user: dict, token: str,
     with conn.transaction():
         users.set_password(conn, user["id"], security.hash_password(new_password))
         sessions.delete_others(conn, user["id"], security.token_hash(token))
+
+
+def register(conn: Connection, data: RegistrationIn) -> dict:
+    try:
+        return conn.execute("""
+            INSERT INTO users(username, display_name, email, password_hash, department_id, pending, is_active)
+            VALUES (%s, %s, %s, %s, %s, true, false) RETURNING id
+        """, (data.username, data.display_name, data.email, security.hash_password(data.password),
+              data.department_id)).fetchone()
+    except errors.UniqueViolation as exc:
+        field = "email" if exc.diag.constraint_name == "users_email_key" else "username"
+        raise Invalid({field: "已经注册"}) from None
+    except errors.ForeignKeyViolation:
+        raise Invalid({"department_id": "部门不存在"}) from None

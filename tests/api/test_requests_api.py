@@ -133,7 +133,10 @@ def test_reject_then_resubmit(client):
     r = act(zhangwei, rid, "reject", comment="时间不合适")
     assert r.json()["status"] == "rejected"
 
-    assert act(chenjie, rid, "reopen").json()["status"] == "draft"
+    original = rid
+    copy = act(chenjie, rid, "reopen").json()
+    rid = copy["id"]
+    assert rid != original and copy["source_request_id"] == original and copy["status"] == "draft"
     body = {"title": "回家（改期）", "leave": {**LEAVE["leave"], "start_date": "2026-11-09",
                                              "end_date": "2026-11-10"}}
     version = detail(chenjie, rid)["version"]
@@ -145,7 +148,10 @@ def test_reject_then_resubmit(client):
     r = act(zhangwei, rid, "approve")
     assert r.json()["status"] == "approved"
     # 第一轮的驳回记录还在
-    assert [(a["round"], a["decision"]) for a in r.json()["approvals"]] == [(1, "reject"), (2, "approve")]
+    assert [(a["round"], a["decision"]) for a in r.json()["approvals"]] == [(2, "approve")]
+    old = detail(chenjie, original)
+    assert old["status"] == "rejected" and old["approvals"][0]["decision"] == "reject"
+    assert old["title"] == LEAVE["title"]
 
 
 def test_withdraw(client):
@@ -188,8 +194,8 @@ def test_list_mine_filter(client):
 # 待审数量和流程条 ------------------------------------------------------
 
 def test_todo_count(client):
-    # 张伟：1 号；王芳：2 号；管理员：1、2、5 号；陈杰不是审批人
-    for name, n in [("zhangwei", 1), ("wangfang", 1), ("admin", 3), ("chenjie", 0)]:
+    # 张伟：1 号；王芳：2 号；企业负责人：5 号；管理员无待办；陈杰不是审批人
+    for name, n in [("zhangwei", 1), ("wangfang", 1), ("admin", 0), ("sunming", 1), ("chenjie", 0)]:
         c = client(name)
         r = c.get("/api/requests/todo/count")
         assert r.status_code == 200
@@ -230,45 +236,61 @@ def test_done_list_keeps_last_decision(client):
     request_id = new(chenjie, EXPENSE)
     assert act(chenjie, request_id, "submit").status_code == 200
     assert act(zhangwei, request_id, "reject", comment="附上发票").status_code == 200
-    assert act(chenjie, request_id, "reopen").status_code == 200
+    original_id = request_id
+    request_id = act(chenjie, request_id, "reopen").json()["id"]
+    assert original_id in done_ids(zhangwei)
     assert act(chenjie, request_id, "submit").status_code == 200
     assert act(zhangwei, request_id, "approve").status_code == 200
 
     rows = [r for r in zhangwei.get("/api/requests/done").json() if r["id"] == request_id]
-    assert len(rows) == 1  # 审过两次，只占一行
+    assert len(rows) == 1  # 副本和原单分别留痕
     assert rows[0]["my_decision"] == "approve"
 
 
 def test_former_approver_can_still_view(client):
-    # 张伟审过 2 号的第 1 级；技术部经理换成陈杰以后，张伟不再是审批人，仍然能打开 2 号
+    # 张伟审过 2 号的第 1 级；研发部经理换成陈杰以后，张伟不再是审批人，仍然能打开 2 号
     zhangwei = client("zhangwei")
-    r = client("admin").put("/api/admin/departments/1", json={"name": "技术部", "manager_id": 5})
+    r = client("admin").put("/api/admin/departments/1", json={"name": "研发部", "manager_id": 5})
     assert r.status_code == 204
     assert zhangwei.get("/api/requests/2").status_code == 200
-    assert zhangwei.get("/api/requests/1").status_code == 403  # 1 号他没审过
+    assert zhangwei.get("/api/requests/1").status_code == 200  # 1 号已在提交时分配给他
 
 
 def test_steps_in_detail(client):
     chenjie = client("chenjie")
     two_steps = [{"step": 1, "approver": "manager", "approver_name": "张伟"},
-                 {"step": 2, "approver": "finance", "approver_name": None}]
+                 {"step": 2, "approver": "finance", "approver_name": "王芳"}]
     assert detail(chenjie, 2)["steps"] == two_steps  # 审批中
-    assert detail(chenjie, 6)["steps"] == two_steps  # 草稿，按提交后要走的级数
+    assert [s["approver"] for s in detail(chenjie, 6)["steps"]] == ["manager", "finance"]  # 草稿，按提交后要走的级数
     assert detail(client("liuyang"), 4)["steps"] == [
         {"step": 1, "approver": "manager", "approver_name": "李娜"}]  # 已通过
 
 
 def test_steps_when_manager_applies(client):
-    # 5 号是经理张伟自己的请假，第 1 级是管理员
+    # 5 号是经理张伟自己的请假，第 1 级是企业负责人
     assert detail(client("zhangwei"), 5)["steps"] == [
-        {"step": 1, "approver": "admin", "approver_name": None}]
+        {"step": 1, "approver": "executive", "approver_name": "孙明"}]
 
 
-def test_steps_follow_manager_change(client, db):
-    # 部门取消经理后，停在第 1 级的单子显示由管理员审，和待我审批列表一致
+def test_steps_keep_manager_after_change(client, db):
     db.execute("UPDATE departments SET manager_id = NULL WHERE id = 1")
-    assert detail(client("chenjie"), 1)["steps"][0] == {"step": 1, "approver": "admin", "approver_name": None}
-    assert 1 in [x["id"] for x in client("admin").get("/api/requests/todo").json()]
+    c = client("chenjie")
+    assert detail(c, 1)["steps"][0]["approver_name"] == "张伟"
+    assert 1 in [x["id"] for x in client("zhangwei").get("/api/requests/todo").json()]
+    assert act(c, 6, "submit").status_code == 409
+    assert detail(c, 6)["status"] == "draft"
+    assert not db.execute("SELECT * FROM request_steps WHERE request_id = 6").fetchall()
+
+
+def test_new_manager_only_gets_new_requests(client, db):
+    c = client("chenjie")
+    db.execute("UPDATE departments SET manager_id = 5 WHERE id = 1")
+    assert detail(c, 1)["steps"][0]["approver_name"] == "张伟"
+    assert act(c, 6, "submit").json()["steps"][0]["approver_name"] == "孙明"
+    db.execute("UPDATE users SET display_name = '新姓名', role = 'staff' WHERE id = 4")
+    assert detail(c, 6)["steps"][1]["approver_name"] == "王芳"
+    assert act(client("sunming"), 6, "approve").status_code == 200
+    assert act(client("wangfang"), 6, "approve").status_code == 200
 
 
 # 输入错误 422 ----------------------------------------------------------
@@ -318,7 +340,7 @@ def test_draft_only_visible_to_applicant(client):
 
 
 def test_other_department_manager_cannot_view(client):
-    # 2 号是技术部的报销，市场部经理李娜看不到
+    # 2 号是研发部的报销，市场部经理李娜看不到
     lina = client("lina")
     r = lina.get("/api/requests/2")
     assert r.status_code == 403
@@ -340,14 +362,14 @@ def test_applicant_actions_only_by_applicant(client):
 
 
 def test_cannot_approve_own_request(client):
-    # 5 号是经理张伟自己的请假，张伟不能审，由管理员审
-    zhangwei, admin = client("zhangwei"), client("admin")
+    # 5 号是经理张伟自己的请假，张伟不能审，由企业负责人审
+    zhangwei, sunming = client("zhangwei"), client("sunming")
     assert 5 not in [x["id"] for x in zhangwei.get("/api/requests/todo").json()]
     r = act(zhangwei, 5, "approve")
     assert r.status_code == 403
     assert r.json()["detail"] == "不能审批自己的申请"
-    assert 5 in [x["id"] for x in admin.get("/api/requests/todo").json()]
-    assert act(admin, 5, "approve").json()["status"] == "approved"
+    assert 5 in [x["id"] for x in sunming.get("/api/requests/todo").json()]
+    assert act(sunming, 5, "approve").json()["status"] == "approved"
 
 
 def test_admin_without_department_cannot_apply(client):
@@ -392,13 +414,13 @@ def test_concurrent_edit(client):
 
 
 def test_stale_version(client):
-    # 两个人打开了同一张单，张伟先通过了，管理员拿着旧版本号再审
-    zhangwei, admin = client("zhangwei"), client("admin")
-    version = detail(admin, 1)["version"]
-    assert act(zhangwei, 1, "approve").status_code == 200
-    r = admin.post("/api/requests/1/approve", json={"version": version, "comment": ""})
+    # 同一指定审批人开两个窗口，后一个窗口仍持有旧版本号
+    first, second = client("zhangwei"), client("zhangwei")
+    version = detail(second, 1)["version"]
+    assert act(first, 1, "approve").status_code == 200
+    r = second.post("/api/requests/1/approve", json={"version": version, "comment": ""})
     assert r.status_code == 409
-    assert len(detail(admin, 1)["approvals"]) == 1
+    assert len(detail(second, 1)["approvals"]) == 1
 
 
 def test_double_click_approve(client):

@@ -11,7 +11,7 @@ from psycopg import Connection
 
 from .. import validation, workflow
 from ..errors import Conflict, Forbidden, Invalid, NotFound
-from ..repositories import approvals, users
+from ..repositories import approvals
 from ..repositories import requests as repo
 from ..schemas import RequestBody, RequestCreate, RequestEdit
 
@@ -45,7 +45,9 @@ def get_detail(conn: Connection, user: dict, request_id: int) -> dict:
     else:
         req["expense"] = repo.get_expense(conn, request_id)
     req["approvals"] = approvals.list_by_request(conn, request_id)
-    req["steps"] = _steps(conn, req)
+    if req["status"] == "draft":
+        req["steps"] = [{"step": i, "approver": kind, "approver_name": None}
+                        for i, kind in enumerate(workflow.approvers(req), 1)]
     req["actions"] = workflow.allowed_actions(user, req)
     del req["client_key"]
     return req
@@ -90,15 +92,22 @@ def delete(conn: Connection, user: dict, request_id: int, version: int) -> None:
 
 def change_status(conn: Connection, user: dict, request_id: int,
                   version: int, action: str) -> dict:
-    """提交、撤回、重新编辑。这三个操作只改状态，写法一样。"""
     req = _load(conn, user, request_id)
     workflow.check_status(req, action)
     _require_applicant(user, req, action)
-    _save_fields(conn, req, version, workflow.transition(req, action))
+    with conn.transaction():
+        if action == "reopen":
+            if version != req["version"]:
+                raise Conflict("申请已变化，请刷新")
+            if not user["department_id"]:
+                raise Forbidden("请先确认所属部门")
+            request_id = repo.copy_application(conn, req, user["department_id"])
+        else:
+            _save_fields(conn, req, version, workflow.transition(req, action))
+            if action == "submit":
+                _freeze_steps(conn, req)
     return get_detail(conn, user, request_id)
 
-
-# 审批人的操作 ----------------------------------------------------------
 
 def decide(conn: Connection, user: dict, request_id: int,
            version: int, decision: str, comment: str) -> dict:
@@ -131,16 +140,24 @@ def _load(conn: Connection, user: dict, request_id: int) -> dict:
     return req
 
 
-def _steps(conn: Connection, req: dict) -> list[dict]:
-    """每一级由谁审，详情页画流程条用。谁来审由 workflow.step_approver 定，
-    部门经理再带上姓名；财务和管理员可能不止一个人，不带姓名。"""
-    steps = []
-    for step, approver in enumerate(workflow.approvers(req), start=1):
-        name = None
-        if approver == "manager":
-            name = users.get(conn, req["manager_id"])["display_name"]
-        steps.append({"step": step, "approver": approver, "approver_name": name})
-    return steps
+def _freeze_steps(conn: Connection, req: dict) -> None:
+    row = conn.execute("""
+        SELECT d.manager_id, u.department_id FROM departments d, users u
+        WHERE d.id = %s AND u.id = %s FOR SHARE
+    """, (req["department_id"], req["applicant_id"])).fetchone()
+    if row["department_id"] != req["department_id"]:
+        raise Conflict("部门已变更，请在新部门重新申请")
+    req["manager_id"] = row["manager_id"]
+    rules = {"manager": "申请部门负责人", "executive": "负责人本人申请，转企业负责人",
+             "finance": "财务审核"}
+    for i, kind in enumerate(workflow.approvers(req), 1):
+        person = repo.resolve_person(conn, kind, req["applicant_id"], req["manager_id"])
+        if not person:
+            raise Conflict(f"第 {i} 级缺少可用审批人（{rules[kind]}），请联系管理员")
+        rule = f"顺序审批 v1 · {rules[kind]}"
+        if kind != "manager":
+            rule += " · 在职非本人，按用户编号升序取首人"
+        repo.store_step(conn, req["id"], i, kind, person, rule)
 
 
 def _require_applicant(user: dict, req: dict, action: str) -> None:

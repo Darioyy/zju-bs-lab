@@ -5,12 +5,12 @@ from app.accounts import deactivate_error, manager_error, user_errors
 ADMIN = {"id": 1, "role": "admin", "display_name": "系统管理员"}
 ZHANGWEI = {"id": 2, "role": "staff", "display_name": "张伟", "department_id": 1, "is_active": True}
 CHENJIE = {"id": 5, "role": "staff", "display_name": "陈杰", "department_id": 1, "is_active": True}
-TECH = {"id": 1, "name": "技术部", "manager_id": 2}
+TECH = {"id": 1, "name": "研发部", "manager_id": 2}
 MARKET = {"id": 2, "name": "市场部", "manager_id": 3}
 
 
 def test_staff_and_finance_need_department():
-    assert user_errors(ADMIN, "staff", None) == {"department_id": "普通员工和财务必须属于一个部门"}
+    assert user_errors(ADMIN, "staff", None) == {"department_id": "非管理员必须属于一个部门"}
     assert "department_id" in user_errors(ADMIN, "finance", None)
     assert user_errors(ADMIN, "admin", None) == {}
     assert user_errors(ADMIN, "staff", 1) == {}
@@ -26,7 +26,7 @@ def test_admin_cannot_demote_self():
 
 def test_manager_cannot_move_out():
     errors = user_errors(ADMIN, "staff", 2, target=ZHANGWEI, managed=TECH)
-    assert errors == {"department_id": "张伟是技术部的经理，要先给技术部换经理"}
+    assert errors == {"department_id": "张伟是研发部的经理，要先给研发部换经理"}
     # 部门不变，改角色可以
     assert user_errors(ADMIN, "finance", 1, target=ZHANGWEI, managed=TECH) == {}
     assert "department_id" in user_errors(ADMIN, "admin", None, target=ZHANGWEI, managed=TECH)
@@ -34,7 +34,7 @@ def test_manager_cannot_move_out():
 
 def test_deactivate():
     assert deactivate_error(ADMIN, ADMIN, None) == "不能停用自己"
-    assert deactivate_error(ADMIN, ZHANGWEI, TECH) == "张伟是技术部的经理，要先给技术部换经理"
+    assert deactivate_error(ADMIN, ZHANGWEI, TECH) == "张伟是研发部的经理，要先给研发部换经理"
     assert deactivate_error(ADMIN, CHENJIE, None) is None
 
 

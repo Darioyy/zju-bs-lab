@@ -15,7 +15,7 @@ from pydantic import BaseModel
 
 RequestType = Literal["leave", "expense"]
 Status = Literal["draft", "pending", "approved", "rejected", "withdrawn"]
-Role = Literal["staff", "finance", "admin"]
+Role = Literal["staff", "finance", "admin", "executive"]
 
 
 # 通用 ------------------------------------------------------------------
@@ -64,6 +64,9 @@ class UserOut(BaseModel):
     username: str
     display_name: str
     role: Role
+    email: str | None
+    extra_roles: list[str]
+    department_name: str | None
     department_id: int | None
 
 
@@ -128,8 +131,8 @@ class StepOut(BaseModel):
     """流程条上的一级：本来该谁审。"""
 
     step: int
-    approver: Literal["manager", "finance", "admin"]
-    approver_name: str | None  # 部门经理带姓名；财务和管理员可能不止一个人，不带
+    approver: Literal["manager", "finance", "executive"]
+    approver_name: str | None  # 草稿未确定时可为空
 
 
 Action = Literal["edit", "delete", "submit", "withdraw", "reopen", "approve", "reject"]
@@ -141,6 +144,7 @@ class RequestDetail(RequestSummary):
     leave: LeaveOut | None = None
     expense: ExpenseOut | None = None
     approvals: list[ApprovalOut]  # 所有轮次的审批记录
+    source_request_id: int | None
     steps: list[StepOut]
     actions: list[Action]         # 当前用户在这张单上能做的操作，页面据此显示按钮
 
@@ -155,8 +159,21 @@ class DepartmentOut(BaseModel):
     member_count: int  # 在职人数
 
 
+class RegistrationDepartment(BaseModel):
+    id: int
+    name: str
+
+
+class AuditOut(BaseModel):
+    actor: str
+    action: str
+    target: str
+    changes: dict
+    created_at: datetime
+
+
 class AdminUserOut(UserOut):
+    pending: bool
     is_active: bool
     created_at: datetime
-    department_name: str | None
     manages: str | None  # 担任经理的部门名，不是经理为 null

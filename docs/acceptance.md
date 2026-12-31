@@ -2,11 +2,22 @@
 
 课程课件对大作业的要求，逐条对应到实现位置、测试和演示视频里的时间点。测试名都可以在 `tests/` 下搜到，每次推送由 GitHub Actions 运行（[运行记录](https://github.com/Darioyy/zju-bs-lab/actions/workflows/test.yml)）。
 
+## 正式要求第 1～3 页
+
+| 功能 | 验证位置 |
+|---|---|
+| 注册确认、唯一性、角色与管理记录 | tests/api/test_registration.py、test_admin_api.py |
+| 节点快照、非指定人拒绝、禁止自审 | test_steps_keep_manager_after_change、test_new_manager_only_gets_new_requests、test_admin_has_no_implicit_access |
+| 驳回与撤回复制、原记录保留 | test_reject_then_resubmit、test_withdraw_copy_preserves_original |
+| 同一审批人两窗口、审批与撤回并发 | tests/api/test_concurrency.py |
+
+以下保留课件验收资料，最终录屏时间点待重新核对。
+
 ## 课件第 4 页：项目与验收
 
 | 要求 | 实现位置 | 测试 | 视频 |
 |---|---|---|---|
-| 完整的 Web 应用：界面 | `static/`：登录、我的申请、新建 / 编辑、待我审批、单据详情、管理、改密码 7 个页面 | `test_pages_have_no_inline_style_or_script` | |
+| 完整的 Web 应用：界面 | `static/`：登录、我的申请、新建 / 编辑、待我审批、单据详情、管理、改密码 及注册页 | `test_pages_have_no_inline_style_or_script` | |
 | 完整的 Web 应用：后端 | `app/`：routers → services → repositories 三层，规则在 `workflow.py` 等纯函数里（[design.md](design.md) 第 1 节） | `tests/api/` 全部 | |
 | 完整的 Web 应用：数据存储 | PostgreSQL 16，`db/schema.sql` 建表和约束，`db/seed.sql` 演示数据 | `tests/api/test_constraints.py` | |
 | 完整的 Web 应用：部署说明 | [deployment.md](deployment.md)；`docker-compose.yml`（本地）、`deploy/`（服务器） | 持续集成的 `compose`、`deploy` 任务 | |
@@ -51,4 +62,4 @@
 | 要求 | 实现位置 | 测试 | 视频 |
 |---|---|---|---|
 | 后端主线 Spring Boot，能力可以迁移到其他技术栈 | FastAPI；概念对照表见 [design.md](design.md) 第 7 节 | — | |
-| 控制复杂度，优先做通一条完整业务流程 | 两种单据、写死的审批规则，不做自定义流程、附件、通知（[requirements.md](requirements.md) 第 7 节） | `test_leave_flow`、`test_expense_two_steps` | |
+| 控制复杂度，优先做通一条完整业务流程 | 当前有两种单据，扩展范围见（[requirements.md](requirements.md) 第 7 节） | `test_leave_flow`、`test_expense_two_steps` | |

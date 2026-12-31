@@ -69,18 +69,30 @@ class DepartmentEdit(DepartmentIn):
     manager_id: int | None = None  # None 表示不设经理
 
 
+class RegistrationIn(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    username: str = Field(pattern=r"^[a-z0-9_]{3,32}$")
+    display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
+    email: Annotated[str, StringConstraints(strip_whitespace=True, to_lower=True, max_length=254,
+                                            pattern=r"^[^\s@]+@[^\s@.]+(?:\.[^\s@.]+)+$")]
+    department_id: int = Field(gt=0)
+    password: str = Field(min_length=8, max_length=128)
+
+
 class UserEdit(BaseModel):
     # 新建用户时要带密码，密码的首尾空格不能去掉，所以不继承 Strict，只给姓名单独去空格
     model_config = ConfigDict(extra="forbid")
 
     display_name: Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=50)]
-    role: Literal["staff", "finance", "admin"]
+    role: Literal["staff", "finance", "admin", "executive"]
+    extra_roles: list[Literal["finance", "executive"]] = Field(default_factory=list, max_length=2)
     department_id: int | None = None
 
 
 class UserCreate(UserEdit):
     username: str = Field(pattern=r"^[a-z0-9_]{3,32}$")
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=8, max_length=128)
 
 
 class PasswordChangeIn(BaseModel):
@@ -89,10 +101,10 @@ class PasswordChangeIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     old_password: str = Field(min_length=1, max_length=128)
-    new_password: str = Field(min_length=6, max_length=128)
+    new_password: str = Field(min_length=8, max_length=128)
 
 
 class PasswordIn(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    password: str = Field(min_length=6, max_length=128)
+    password: str = Field(min_length=8, max_length=128)

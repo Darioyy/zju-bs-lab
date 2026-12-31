@@ -75,7 +75,7 @@ def withdraw(request_id: int, body: VersionIn, conn: Conn, user: CurrentUser):
 
 @router.post("/{request_id}/reopen", response_model=RequestDetail, responses=ACTION_ERRORS)
 def reopen(request_id: int, body: VersionIn, conn: Conn, user: CurrentUser):
-    """被驳回的单子改回草稿，修改后重新提交。"""
+    """从驳回或撤回的申请复制新草稿，保留原记录。"""
     return service.change_status(conn, user, request_id, body.version, "reopen")
 
 

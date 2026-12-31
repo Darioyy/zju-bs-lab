@@ -1,6 +1,6 @@
 """账号安全：用户自己改密码、连续输错密码锁定。"""
 
-PASSWORD = "123456"  # 演示账号的密码
+PASSWORD = "Demo2026"  # 演示账号的密码
 
 
 def login(c, username, password):
@@ -16,18 +16,18 @@ def fields(r):
 
 def test_change_password(client):
     here, elsewhere = client("chenjie"), client("chenjie")  # 两个浏览器都登录着
-    r = here.post("/api/me/password", json={"old_password": PASSWORD, "new_password": "newpass"})
+    r = here.post("/api/me/password", json={"old_password": PASSWORD, "new_password": "newpass8"})
     assert r.status_code == 204, r.text
 
     assert here.get("/api/me").status_code == 200       # 当前这个保持登录
     assert elsewhere.get("/api/me").status_code == 401  # 别处的要重新登录
     assert login(client(), "chenjie", PASSWORD).status_code == 401
-    assert login(client(), "chenjie", "newpass").status_code == 200
+    assert login(client(), "chenjie", "newpass8").status_code == 200
 
 
 def test_change_password_wrong_old(client):
     c = client("chenjie")
-    r = c.post("/api/me/password", json={"old_password": "wrong", "new_password": "newpass"})
+    r = c.post("/api/me/password", json={"old_password": "wrong", "new_password": "newpass8"})
     assert fields(r) == {"old_password"}
     assert login(client(), "chenjie", PASSWORD).status_code == 200  # 密码没变
 
@@ -39,7 +39,7 @@ def test_change_password_too_short(client):
 
 
 def test_change_password_needs_login(client):
-    r = client().post("/api/me/password", json={"old_password": PASSWORD, "new_password": "newpass"})
+    r = client().post("/api/me/password", json={"old_password": PASSWORD, "new_password": "newpass8"})
     assert r.status_code == 401
 
 
@@ -100,8 +100,8 @@ def test_unknown_username_is_also_locked(client):
 def test_admin_reset_password_unlocks(client):
     fail(client(), "chenjie", 5)
     admin = client("admin")
-    assert admin.post("/api/admin/users/5/password", json={"password": "newpass"}).status_code == 204
-    assert login(client(), "chenjie", "newpass").status_code == 200
+    assert admin.post("/api/admin/users/5/password", json={"password": "newpass8"}).status_code == 204
+    assert login(client(), "chenjie", "newpass8").status_code == 200
 
 
 def test_lock_documented(client):

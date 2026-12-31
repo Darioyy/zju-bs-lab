@@ -40,7 +40,7 @@ CASES = [
     # 用户名重复
     ("UPDATE users SET username = 'zhangwei' WHERE id = 5", errors.UniqueViolation),
     # 部门重名
-    ("UPDATE departments SET name = '技术部' WHERE id = 2", errors.UniqueViolation),
+    ("UPDATE departments SET name = '研发部' WHERE id = 2", errors.UniqueViolation),
     # 审批人不存在
     ("INSERT INTO approvals (request_id, round, step, approver_id, decision) "
      "VALUES (1, 1, 1, 999, 'approve')", errors.ForeignKeyViolation),

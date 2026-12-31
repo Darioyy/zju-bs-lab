@@ -3,7 +3,7 @@
 -- 用法：psql -U postgres -d approval -f db/schema.sql
 -- 会先删掉同名的表再重建，表里原有的数据全部丢失，只在开发时用。
 
-DROP TABLE IF EXISTS approvals, expense_details, leave_details, requests, sessions,
+DROP TABLE IF EXISTS admin_audit, request_steps, approvals, expense_details, leave_details, requests, sessions,
                      login_failures, users, departments CASCADE;
 
 
@@ -23,6 +23,9 @@ CREATE TABLE users (
     id             serial PRIMARY KEY,
     username       varchar(32) NOT NULL UNIQUE,
     display_name   varchar(50) NOT NULL,
+    email          varchar(254) UNIQUE,
+    pending        boolean NOT NULL DEFAULT false,
+    extra_roles    text[] NOT NULL DEFAULT '{}',
     password_hash  text NOT NULL,               -- pbkdf2_sha256$迭代次数$盐$哈希
     role           varchar(10) NOT NULL DEFAULT 'staff',
     department_id  integer REFERENCES departments (id),
@@ -30,7 +33,10 @@ CREATE TABLE users (
     created_at     timestamptz NOT NULL DEFAULT now(),
 
     CHECK (username ~ '^[a-z0-9_]{3,32}$'),
-    CHECK (role IN ('staff', 'finance', 'admin')),
+    CHECK (role IN ('staff', 'finance', 'admin', 'executive')),
+    CHECK (extra_roles <@ ARRAY['finance','executive'] AND NOT role = ANY(extra_roles)),
+    CHECK (email = lower(email)),
+    CHECK (NOT pending OR (NOT is_active AND role = 'staff' AND extra_roles = '{}')),
     CHECK (role = 'admin' OR department_id IS NOT NULL)
 );
 
@@ -38,6 +44,15 @@ CREATE TABLE users (
 ALTER TABLE departments
     ADD FOREIGN KEY (manager_id) REFERENCES users (id) ON DELETE SET NULL;
 
+
+CREATE TABLE admin_audit (
+    id bigserial PRIMARY KEY,
+    actor_id integer NOT NULL REFERENCES users(id),
+    action text NOT NULL,
+    target text NOT NULL,
+    changes jsonb NOT NULL,
+    created_at timestamptz NOT NULL DEFAULT now()
+);
 
 -- 登录会话 -------------------------------------------------------------
 -- cookie 里放随机 token，库里只存它的 sha256，库泄露了也拿不到能用的 token
@@ -73,6 +88,7 @@ CREATE TABLE requests (
     title          varchar(100) NOT NULL,
     applicant_id   integer NOT NULL REFERENCES users (id),
     department_id  integer NOT NULL REFERENCES departments (id),  -- 新建时申请人所在部门，之后调部门不影响这张单
+    source_request_id integer UNIQUE REFERENCES requests(id) ON DELETE RESTRICT,
     client_key     uuid NOT NULL,              -- 前端生成，防止重复提交建出两张单
 
     status         varchar(10) NOT NULL DEFAULT 'draft',
@@ -131,13 +147,27 @@ CREATE TABLE expense_details (
 );
 
 
+-- 提交时冻结路径。由 current_step 和节点推导待办。
+CREATE TABLE request_steps (
+    request_id integer NOT NULL REFERENCES requests(id) ON DELETE RESTRICT,
+    step smallint NOT NULL CHECK (step > 0),
+    approver text NOT NULL,
+    approver_id integer NOT NULL REFERENCES users(id),
+    approver_name text NOT NULL,
+    approver_role text NOT NULL,
+    rule text NOT NULL,
+    PRIMARY KEY (request_id, step),
+    UNIQUE (request_id, step, approver_id)
+);
+CREATE INDEX ON request_steps (approver_id, request_id);
+
 -- 审批记录 -------------------------------------------------------------
 -- 每一级的通过或驳回记一条。同一张单同一轮同一级只能有一条，
 -- 两个人同时点通过时，就算应用层没拦住，第二条也插不进来。
 
 CREATE TABLE approvals (
     id           serial PRIMARY KEY,
-    request_id   integer NOT NULL REFERENCES requests (id) ON DELETE CASCADE,
+    request_id   integer NOT NULL REFERENCES requests (id) ON DELETE RESTRICT,
     round        smallint NOT NULL,
     step         smallint NOT NULL,
     approver_id  integer NOT NULL REFERENCES users (id),
@@ -146,6 +176,7 @@ CREATE TABLE approvals (
     created_at   timestamptz NOT NULL DEFAULT now(),
 
     UNIQUE (request_id, round, step),
+    FOREIGN KEY (request_id, step, approver_id) REFERENCES request_steps (request_id, step, approver_id),
     CHECK (decision IN ('approve', 'reject')),
     CHECK (decision <> 'reject' OR char_length(btrim(comment)) >= 1),  -- 驳回必须写理由
     CHECK (char_length(comment) <= 500)

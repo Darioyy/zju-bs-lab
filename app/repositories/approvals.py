@@ -17,9 +17,9 @@ def list_by_request(conn: Connection, request_id: int) -> list[dict]:
     return conn.execute(
         """
         SELECT a.round, a.step, a.decision, a.comment, a.created_at,
-               u.display_name AS approver_name, u.role AS approver_role
+               s.approver_name, s.approver_role
         FROM approvals a
-        JOIN users u ON u.id = a.approver_id
+        JOIN request_steps s ON s.request_id = a.request_id AND s.step = a.step
         WHERE a.request_id = %s
         ORDER BY a.round, a.step
         """,

@@ -1,206 +1,214 @@
-const requestId = params.get('id');
-const box = document.getElementById('detail');
-let current = null; // 当前显示的单据，操作时要用它的 version
+export default function mount(params) {
+  const requestId = params.get('id');
+  const box = document.getElementById('detail');
+  let current = null; // 当前显示的单据，操作时要用它的 version
 
-function infoList(r) {
-  const rows = [
-    ['类型', TEXT.type[r.type]],
-    ['申请人', `${r.applicant_name}（${r.department_name}）`],
-    ['创建时间', formatTime(r.created_at)],
-  ];
-  if (r.submitted_at) rows.push(['提交时间', formatTime(r.submitted_at)]);
-  if (r.leave) {
-    rows.push(
-      ['请假类型', TEXT.kind[r.leave.kind]],
-      ['日期', `${r.leave.start_date} 至 ${r.leave.end_date}`],
-      ['天数', `${r.leave.days} 天`],
-      ['事由', r.leave.reason],
+  function infoList(r) {
+    const rows = [
+      ['类型', TEXT.type[r.type]],
+      ['申请人', `${r.applicant_name}（${r.department_name}）`],
+      ['创建时间', formatTime(r.created_at)],
+    ];
+    if (r.submitted_at) rows.push(['提交时间', formatTime(r.submitted_at)]);
+    if (r.leave) {
+      rows.push(
+        ['请假类型', TEXT.kind[r.leave.kind]],
+        ['日期', `${r.leave.start_date} 至 ${r.leave.end_date}`],
+        ['天数', `${r.leave.days} 天`],
+        ['事由', r.leave.reason],
+      );
+    }
+    if (r.expense) {
+      rows.push(
+        ['报销类别', TEXT.category[r.expense.category]],
+        ['金额', formatMoney(r.expense.amount)],
+        ['事由', r.expense.reason],
+      );
+    }
+    return el('dl', { class: 'info' }, rows.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
+  }
+
+  const APPROVER = { manager: '部门经理', finance: '财务', executive: '企业负责人' };
+
+  function approverText(s) {
+    return s.approver_name ? `${APPROVER[s.approver]} ${s.approver_name}` : APPROVER[s.approver];
+  }
+
+  // 流程条上的一个节点：圆点、名称，下面一行写谁。
+  // state 是 done（绿色对勾）、current（蓝色实心）、rejected（红色叉）或 todo（灰色空心），
+  // 对勾和叉由 CSS 画。圆点读屏软件不念，改念 STATE_TEXT 里的文字
+  const STATE_TEXT = { done: '已完成', current: '进行中', rejected: '已驳回', todo: '未开始' };
+
+  function flowNode(state, name, who) {
+    return el('li', { class: state },
+      el('span', { class: 'dot', 'aria-hidden': 'true' }),
+      el('span', { class: 'name' }, name, el('span', { class: 'sr-only' }, `，${STATE_TEXT[state]}`)),
+      el('span', { class: 'who' }, who));
+  }
+
+  // 流程条：提交 → 第 1 级 → 第 2 级。每一级该谁审由后端按 workflow.py 算好放在 steps 里，
+  // 这里只根据状态和这一轮的审批记录标出哪一级审完了、停在哪一级
+  function flowBar(r) {
+    // 旧申请单独保留，当前页只显示本单记录。
+    const records = r.status === 'draft' ? [] : r.approvals.filter((a) => a.round === r.round);
+    const nodes = [flowNode(r.status === 'draft' ? 'current' : 'done', '提交', r.applicant_name)];
+    for (const s of r.steps) {
+      const record = records.find((a) => a.step === s.step);
+      const name = `第 ${s.step} 级`;
+      if (record) {
+        // 已办节点展示提交时冻结的人员姓名
+        nodes.push(flowNode(record.decision === 'approve' ? 'done' : 'rejected', name, record.approver_name));
+      } else if (r.status === 'pending' && s.step === r.current_step) {
+        nodes.push(flowNode('current', name, approverText(s)));
+      } else {
+        nodes.push(flowNode('todo', name, approverText(s)));
+      }
+    }
+    return el('ol', { class: 'flow card', 'aria-label': '审批流程' }, nodes);
+  }
+
+  function historyTable(r) {
+    if (r.approvals.length === 0) return el('div', { class: 'empty' }, '还没有审批记录');
+    return el('table', {},
+      el('thead', {}, el('tr', {}, ['提交', '级', '审批人', '结果', '意见', '时间'].map((h) => el('th', {}, h)))),
+      el('tbody', {}, r.approvals.map((a) => el('tr', {},
+        el('td', {}, `第 ${a.round} 次`),
+        el('td', {}, `第 ${a.step} 级`),
+        el('td', {}, a.approver_name),
+        el('td', {}, el('span', { class: 'badge ' + (a.decision === 'approve' ? 'approved' : 'rejected') },
+          TEXT.decision[a.decision])),
+        el('td', {}, a.comment || '-'),
+        el('td', {}, formatTime(a.created_at)),
+      ))));
+  }
+
+  // 按后端给的 actions 决定显示哪些按钮
+  function actionArea(r) {
+    const has = (action) => r.actions.includes(action);
+    const parts = [];
+
+    const buttons = el('div', { class: 'buttons' },
+      has('submit') && el('button', { class: 'primary', onclick: () => act('submit') }, '提交审批'),
+      has('edit') && el('button', { onclick: () => { navigateTo('form.html?id=' + r.id); } }, '修改'),
+      has('delete') && el('button', { class: 'danger', onclick: removeDraft }, '删除'),
+      has('withdraw') && el('button', { onclick: () => act('withdraw', {}, '确定撤回这张申请？') }, '撤回'),
+      has('reopen') && el('button', { onclick: reopen }, '复制为新草稿'),
+    );
+    if (buttons.children.length > 0) parts.push(buttons);
+
+    if (has('approve')) {
+      parts.push(
+        el('h2', {}, '审批'),
+        el('form', { id: 'decision-form', class: 'card', onsubmit: (e) => e.preventDefault() },
+          el('div', { class: 'field' },
+            el('label', { for: 'comment' }, '审批意见'),
+            el('textarea', { id: 'comment', name: 'comment', maxlength: 500, placeholder: '驳回时必填' }),
+            el('div', { class: 'error-text', 'data-error': 'comment' })),
+          el('div', { class: 'buttons' },
+            el('button', { type: 'button', class: 'primary', onclick: () => decide('approve') }, '通过'),
+            el('button', { type: 'button', class: 'danger', onclick: () => decide('reject') }, '驳回'))),
+      );
+    }
+    return parts;
+  }
+
+  function render(r) {
+    current = r;
+    box.replaceChildren(
+      el('div', { class: 'toolbar' },
+        el('h1', {}, `#${r.id} ${r.title}`),
+        statusBadge(r.status)),
+      ...(r.source_request_id && r.applicant_id === viewerId
+        ? [el('a', { href: 'detail.html?id=' + r.source_request_id }, '查看原申请 #' + r.source_request_id)] : []),
+      flowBar(r),
+      el('div', { class: 'card' }, infoList(r)),
+      el('h2', {}, '审批记录'),
+      el('div', { class: 'table-wrap' }, historyTable(r)),
+      ...actionArea(r), // 返回的是数组，要展开；直接传数组会被当成文字显示
     );
   }
-  if (r.expense) {
-    rows.push(
-      ['报销类别', TEXT.category[r.expense.category]],
-      ['金额', formatMoney(r.expense.amount)],
-      ['事由', r.expense.reason],
-    );
+
+  async function reload() {
+    render(await api('GET', '/requests/' + requestId));
   }
-  return el('dl', { class: 'info' }, rows.map(([k, v]) => [el('dt', {}, k), el('dd', {}, v)]));
-}
 
-const APPROVER = { manager: '部门经理', finance: '财务', admin: '管理员' };
+  function setBusy(busy) {
+    for (const b of box.querySelectorAll('button')) b.disabled = busy;
+  }
 
-function approverText(s) {
-  return s.approver_name ? `${APPROVER[s.approver]} ${s.approver_name}` : APPROVER[s.approver];
-}
+  async function handleError(err) {
+    if (err.status === 409) {
+      // 单子被别人改过了：刷新成最新的样子，按钮也跟着变
+      await reload().catch(() => {});
+      showMessage(err.message);
+      return;
+    }
+    const form = document.getElementById('decision-form');
+    if (err.status === 422 && form) showFieldErrors(form, err.fields);
+    showError(err);
+    setBusy(false);
+  }
 
-// 流程条上的一个节点：圆点、名称，下面一行写谁。
-// state 是 done（绿色对勾）、current（蓝色实心）、rejected（红色叉）或 todo（灰色空心），
-// 对勾和叉由 CSS 画。圆点读屏软件不念，改念 STATE_TEXT 里的文字
-const STATE_TEXT = { done: '已完成', current: '进行中', rejected: '已驳回', todo: '未开始' };
+  // 操作成功后的提示，r 是操作后的单据
+  const DONE_TEXT = {
+    submit: () => '已提交，等待审批',
+    withdraw: () => '已撤回',
+    reopen: () => '已复制为新草稿',
+    approve: (r) => (r.status === 'approved' ? '已通过，审批完成' : `已通过，转到第 ${r.current_step} 级`),
+    reject: () => '已驳回',
+  };
 
-function flowNode(state, name, who) {
-  return el('li', { class: state },
-    el('span', { class: 'dot', 'aria-hidden': 'true' }),
-    el('span', { class: 'name' }, name, el('span', { class: 'sr-only' }, `，${STATE_TEXT[state]}`)),
-    el('span', { class: 'who' }, who));
-}
-
-// 流程条：提交 → 第 1 级 → 第 2 级。每一级该谁审由后端按 workflow.py 算好放在 steps 里，
-// 这里只根据状态和这一轮的审批记录标出哪一级审完了、停在哪一级
-function flowBar(r) {
-  // 只看当前这一轮。之前被驳回的几轮在下面的审批记录里；草稿还没开始这一轮
-  const records = r.status === 'draft' ? [] : r.approvals.filter((a) => a.round === r.round);
-  const nodes = [flowNode(r.status === 'draft' ? 'current' : 'done', '提交', r.applicant_name)];
-  for (const s of r.steps) {
-    const record = records.find((a) => a.step === s.step);
-    const name = `第 ${s.step} 级`;
-    if (record) {
-      // 审过的写实际审批的人，管理员代审时和原定的审批人不一样
-      nodes.push(flowNode(record.decision === 'approve' ? 'done' : 'rejected', name, record.approver_name));
-    } else if (r.status === 'pending' && s.step === r.current_step) {
-      nodes.push(flowNode('current', name, approverText(s)));
-    } else {
-      nodes.push(flowNode('todo', name, approverText(s)));
+  async function act(action, extra = {}, confirmText = null) {
+    if (confirmText && !confirm(confirmText)) return false;
+    setBusy(true);
+    hideMessage();
+    try {
+      const r = await api('POST', `/requests/${requestId}/${action}`, { version: current.version, ...extra });
+      render(r);
+      showMessage(DONE_TEXT[action](r), 'ok');
+      return true;
+    } catch (err) {
+      await handleError(err);
+      return false;
     }
   }
-  return el('ol', { class: 'flow card', 'aria-label': '审批流程' }, nodes);
-}
 
-function historyTable(r) {
-  if (r.approvals.length === 0) return el('div', { class: 'empty' }, '还没有审批记录');
-  return el('table', {},
-    el('thead', {}, el('tr', {}, ['提交', '级', '审批人', '结果', '意见', '时间'].map((h) => el('th', {}, h)))),
-    el('tbody', {}, r.approvals.map((a) => el('tr', {},
-      el('td', {}, `第 ${a.round} 次`),
-      el('td', {}, `第 ${a.step} 级`),
-      el('td', {}, a.approver_name),
-      el('td', {}, el('span', { class: 'badge ' + (a.decision === 'approve' ? 'approved' : 'rejected') },
-        TEXT.decision[a.decision])),
-      el('td', {}, a.comment || '-'),
-      el('td', {}, formatTime(a.created_at)),
-    ))));
-}
-
-// 按后端给的 actions 决定显示哪些按钮
-function actionArea(r) {
-  const has = (action) => r.actions.includes(action);
-  const parts = [];
-
-  const buttons = el('div', { class: 'buttons' },
-    has('submit') && el('button', { class: 'primary', onclick: () => act('submit') }, '提交审批'),
-    has('edit') && el('button', { onclick: () => { location.href = 'form.html?id=' + r.id; } }, '修改'),
-    has('delete') && el('button', { class: 'danger', onclick: removeDraft }, '删除'),
-    has('withdraw') && el('button', { onclick: () => act('withdraw', {}, '确定撤回这张申请？') }, '撤回'),
-    has('reopen') && el('button', { onclick: reopen }, '修改后重新提交'),
-  );
-  if (buttons.children.length > 0) parts.push(buttons);
-
-  if (has('approve')) {
-    parts.push(
-      el('h2', {}, '审批'),
-      el('form', { id: 'decision-form', class: 'card', onsubmit: (e) => e.preventDefault() },
-        el('div', { class: 'field' },
-          el('label', { for: 'comment' }, '审批意见'),
-          el('textarea', { id: 'comment', name: 'comment', maxlength: 500, placeholder: '驳回时必填' }),
-          el('div', { class: 'error-text', 'data-error': 'comment' })),
-        el('div', { class: 'buttons' },
-          el('button', { type: 'button', class: 'primary', onclick: () => decide('approve') }, '通过'),
-          el('button', { type: 'button', class: 'danger', onclick: () => decide('reject') }, '驳回'))),
-    );
+  function decide(decision) {
+    const form = document.getElementById('decision-form');
+    const comment = form.elements.comment.value.trim();
+    if (decision === 'reject' && !comment) {
+      showFieldErrors(form, { comment: '驳回必须填写理由' });
+      return;
+    }
+    // 审完一张，导航栏的待审数量跟着变
+    act(decision, { comment }, decision === 'approve' ? '确定通过？' : '确定驳回？')
+      .then((ok) => ok && loadTodoCount());
   }
-  return parts;
-}
 
-function render(r) {
-  current = r;
-  box.replaceChildren(
-    el('div', { class: 'toolbar' },
-      el('h1', {}, `#${r.id} ${r.title}`),
-      statusBadge(r.status)),
-    flowBar(r),
-    el('div', { class: 'card' }, infoList(r)),
-    el('h2', {}, '审批记录'),
-    el('div', { class: 'table-wrap' }, historyTable(r)),
-    ...actionArea(r), // 返回的是数组，要展开；直接传数组会被当成文字显示
-  );
-}
-
-async function reload() {
-  render(await api('GET', '/requests/' + requestId));
-}
-
-function setBusy(busy) {
-  for (const b of box.querySelectorAll('button')) b.disabled = busy;
-}
-
-async function handleError(err) {
-  if (err.status === 409) {
-    // 单子被别人改过了：刷新成最新的样子，按钮也跟着变
-    await reload().catch(() => {});
-    showMessage(err.message);
-    return;
+  async function reopen() {
+    if (await act('reopen')) {
+      flash('已复制原单，请修改后提交');
+      navigateTo('form.html?id=' + current.id);
+    }
   }
-  const form = document.getElementById('decision-form');
-  if (err.status === 422 && form) showFieldErrors(form, err.fields);
-  showError(err);
-  setBusy(false);
-}
 
-// 操作成功后的提示，r 是操作后的单据
-const DONE_TEXT = {
-  submit: () => '已提交，等待审批',
-  withdraw: () => '已撤回',
-  reopen: () => '已改回草稿',
-  approve: (r) => (r.status === 'approved' ? '已通过，审批完成' : `已通过，转到第 ${r.current_step} 级`),
-  reject: () => '已驳回',
-};
-
-async function act(action, extra = {}, confirmText = null) {
-  if (confirmText && !confirm(confirmText)) return false;
-  setBusy(true);
-  hideMessage();
-  try {
-    const r = await api('POST', `/requests/${requestId}/${action}`, { version: current.version, ...extra });
-    render(r);
-    showMessage(DONE_TEXT[action](r), 'ok');
-    return true;
-  } catch (err) {
-    await handleError(err);
-    return false;
+  async function removeDraft() {
+    if (!confirm('确定删除这张草稿？删除后不能恢复。')) return;
+    setBusy(true);
+    try {
+      await api('DELETE', `/requests/${requestId}?version=${current.version}`);
+      flash(`已删除草稿 #${requestId}`);
+      navigateTo('index.html');
+    } catch (err) {
+      await handleError(err);
+    }
   }
-}
 
-function decide(decision) {
-  const form = document.getElementById('decision-form');
-  const comment = form.elements.comment.value.trim();
-  if (decision === 'reject' && !comment) {
-    showFieldErrors(form, { comment: '驳回必须填写理由' });
-    return;
-  }
-  // 审完一张，导航栏的待审数量跟着变
-  act(decision, { comment }, decision === 'approve' ? '确定通过？' : '确定驳回？')
-    .then((ok) => ok && loadTodoCount());
+  let viewerId;
+  return initPage()
+    .then((user) => {
+      viewerId = user.id;
+      return requestId ? reload() : showMessage('缺少单据编号');
+    })
+    .catch(showError);
 }
-
-async function reopen() {
-  if (await act('reopen')) {
-    flash('已改回草稿，修改后重新提交');
-    location.href = 'form.html?id=' + requestId;
-  }
-}
-
-async function removeDraft() {
-  if (!confirm('确定删除这张草稿？删除后不能恢复。')) return;
-  setBusy(true);
-  try {
-    await api('DELETE', `/requests/${requestId}?version=${current.version}`);
-    flash(`已删除草稿 #${requestId}`);
-    location.href = 'index.html';
-  } catch (err) {
-    await handleError(err);
-  }
-}
-
-initPage()
-  .then(() => (requestId ? reload() : showMessage('缺少单据编号')))
-  .catch(showError);

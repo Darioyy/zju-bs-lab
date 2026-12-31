@@ -6,11 +6,11 @@ import pytest
 
 from app.errors import Conflict
 from app.workflow import (allowed_actions, approvers, can_approve, can_view,
-                          check_status, step_approver, transition)
+                          check_status, transition)
 
 NOW = datetime(2026, 10, 9, 12, 0, tzinfo=timezone.utc)
 
-# 部门：技术部，经理 id=2。财务 id=4，管理员 id=1，普通员工 id=5、6
+# 部门：研发部，经理 id=2。财务 id=4，管理员 id=1，普通员工 id=5、6
 ADMIN = {"id": 1, "role": "admin"}
 MANAGER = {"id": 2, "role": "staff"}
 FINANCE = {"id": 4, "role": "finance"}
@@ -21,6 +21,9 @@ OTHER = {"id": 6, "role": "staff"}
 def make_request(**kw):
     req = {"id": 1, "type": "expense", "applicant_id": 5, "manager_id": 2,
            "status": "pending", "round": 1, "total_steps": 2, "current_step": 1}
+    req["steps"] = [{"step": 1, "approver_id": 2}]
+    if kw.get("type", "expense") == "expense":
+        req["steps"].append({"step": 2, "approver_id": 4})
     req.update(kw)
     return req
 
@@ -65,7 +68,7 @@ def test_resubmit_after_reject_starts_new_round():
     ("pending", "edit"),
     ("pending", "submit"),
     ("withdrawn", "submit"),
-    ("withdrawn", "reopen"),
+    ("approved", "reopen"),
 ])
 def test_illegal_transitions_are_rejected(status, action):
     with pytest.raises(Conflict):
@@ -94,7 +97,7 @@ def test_cannot_approve_own_request():
     # 经理自己请假，第 1 级的审批人按规则是他自己
     req = make_request(type="leave", applicant_id=2, total_steps=1)
     assert not can_approve(MANAGER, req)
-    assert can_approve(ADMIN, req)
+    assert not can_approve(ADMIN, req)
 
 
 def test_finance_cannot_approve_own_expense():
@@ -108,11 +111,10 @@ def test_nobody_approves_finished_request():
 
 
 def test_department_without_manager():
-    # 部门没设经理，第 1 级只有管理员能审
-    req = make_request(manager_id=None)
+    req = make_request(manager_id=None, steps=[])
     assert not can_approve(MANAGER, req)
     assert not can_approve(STAFF, req)
-    assert can_approve(ADMIN, req)
+    assert not can_approve(ADMIN, req)
 
 
 # 每一级由谁审（详情页的流程条） ------------------------------------------
@@ -122,13 +124,13 @@ def test_approvers_by_type():
     assert approvers(make_request(type="leave", total_steps=1)) == ["manager"]
 
 
-def test_manager_own_request_goes_to_admin():
+def test_manager_own_request_goes_to_executive():
     req = make_request(type="leave", applicant_id=2, total_steps=1)
-    assert approvers(req) == ["admin"]
+    assert approvers(req) == ["executive"]
 
 
-def test_no_manager_goes_to_admin():
-    assert approvers(make_request(manager_id=None)) == ["admin", "finance"]
+def test_no_manager_does_not_grant_admin():
+    assert approvers(make_request(manager_id=None)) == ["manager", "finance"]
 
 
 def test_draft_shows_steps_after_submit():
@@ -142,19 +144,12 @@ def test_finished_request_keeps_its_steps():
         assert approvers(make_request(status=status, current_step=None)) == ["manager", "finance"]
 
 
-def test_step_approver_matches_can_approve():
-    # 流程条显示的审批人，就是 can_approve 放行的人
-    for manager_id in [2, None]:
-        for step in [1, 2]:
-            req = make_request(manager_id=manager_id, current_step=step)
-            approver = step_approver(req, step)
-            assert can_approve(MANAGER, req) == (approver == "manager")
-            assert can_approve(FINANCE, req) == (approver == "finance")
+def test_unassigned_finance_cannot_approve():
+    assert not can_approve({"id": 8, "role": "finance"}, make_request(current_step=2))
 
 
 def test_no_third_step():
-    with pytest.raises(ValueError):
-        step_approver(make_request(), 3)
+    assert not can_approve(FINANCE, make_request(current_step=3))
 
 
 # 谁能看 ----------------------------------------------------------------
@@ -179,7 +174,7 @@ def test_former_approver_can_view():
     # 张伟审过第 1 级以后，部门经理换成了别人
     req = make_request(manager_id=6, current_step=2, approver_ids=[2])
     assert can_view(MANAGER, req)
-    assert not can_view(MANAGER, make_request(manager_id=6, current_step=2))
+    assert not can_view(MANAGER, make_request(manager_id=6, current_step=2, steps=[]))
 
 
 def test_former_approver_cannot_view_draft():

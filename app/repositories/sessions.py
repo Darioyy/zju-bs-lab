@@ -15,9 +15,10 @@ def get_user(conn: Connection, token_hash: str) -> dict | None:
     """token 有效（没过期、账号没停用）就返回对应用户。"""
     return conn.execute(
         """
-        SELECT u.id, u.username, u.display_name, u.role, u.department_id
+        SELECT u.id, u.username, u.display_name, u.role, u.email, u.extra_roles, u.department_id, d.name AS department_name
         FROM sessions s
         JOIN users u ON u.id = s.user_id
+        LEFT JOIN departments d ON d.id = u.department_id
         WHERE s.token_hash = %s AND s.expires_at > now() AND u.is_active
         """,
         (token_hash,),

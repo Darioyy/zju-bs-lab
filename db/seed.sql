@@ -1,23 +1,26 @@
 -- 演示数据，在 schema.sql 之后执行：psql -U postgres -d approval -f db/seed.sql
--- 所有账号的密码都是 123456
+-- 所有账号的密码都是 Demo2026
 
 -- 下面写的时间都是北京时间。不设的话按数据库的时区理解，Docker 里的数据库是 UTC，页面上会差 8 小时
 SET TIME ZONE 'Asia/Shanghai';
 
 INSERT INTO departments (id, name) VALUES
-    (1, '技术部'),
+    (1, '研发部'),
     (2, '市场部'),
     (3, '财务部');
 
 INSERT INTO users (id, username, display_name, password_hash, role, department_id) VALUES
-    (1, 'admin',    '系统管理员', 'pbkdf2_sha256$260000$7NkVpZOjhpLIHpKZ7taSTw==$OPCAtOd/V4BOlZtx6iaAhgHRc1ftTPV+LM6oGklF1f4=', 'admin',   NULL),
-    (2, 'zhangwei', '张伟',       'pbkdf2_sha256$260000$AGnApMkJj0JGLb8Aavtz5g==$R+JZPCJhXKwZuzK6nqoBSc/c695YEOzg9c7svJtlvMA=', 'staff',   1),
-    (3, 'lina',     '李娜',       'pbkdf2_sha256$260000$pw0Wyx3vTaBQs/e30w4/+A==$E3Z5RcqfJsR/xRvnKDejG6vdvs9JdkuDEk04eL2xCz0=', 'staff',   2),
-    (4, 'wangfang', '王芳',       'pbkdf2_sha256$260000$8IeGvPtw+d8e6e1Mbf7Rng==$2u/bsYRpM59dRO3Hf5xmk0rg7QGw+gbV8ZrsLoqm1Qs=', 'finance', 3),
-    (5, 'chenjie',  '陈杰',       'pbkdf2_sha256$260000$bHx42ncGqUjCEH1Y9+j1ng==$kN7jmwgQI0PHpgqmeKUDzzDFFRxF+SAaj5oMgoDvVJU=', 'staff',   1),
-    (6, 'liuyang',  '刘洋',       'pbkdf2_sha256$260000$gOvWYoeRlG8RWL5RbZevJA==$0uj2bkrrwzeh/CVguZ91KHUa3p8WQzO/2hr5bZyiL8c=', 'staff',   2);
+    (1, 'admin',    '系统管理员', 'pbkdf2_sha256$260000$f6Ms87jPCFweDeSQWlbScg==$S2qZUn/gx5bJAbsowalJ2Wu5YHMznIHuvsdr1cGypbo=', 'admin',   NULL),
+    (2, 'zhangwei', '张伟',       'pbkdf2_sha256$260000$vIclbYAZD1/qdn8lpkHiMg==$KxOVWUoWVtapvDEMlJQ2fLlD7IOCTAKiMeHw+mhbiQM=', 'staff',   1),
+    (3, 'lina',     '李娜',       'pbkdf2_sha256$260000$yTNCiKXY/PYT3R0RPhldmA==$rxy1Rll6K5WgVSL6nF0LEi0/tsEyYMsEifW1AN5lG8o=', 'staff',   2),
+    (4, 'wangfang', '王芳',       'pbkdf2_sha256$260000$8DF2/RAc9/PvwOqGRcm84A==$X185hiL169C62RQgWvUFlueW+vKv6xkyNQzIIk4w4us=', 'finance', 3),
+    (5, 'chenjie',  '陈杰',       'pbkdf2_sha256$260000$lkdt17lI6b6uDC5PtGH7+g==$4op8NvZqM2xdRbClAGAuab9bkxd1yg5PaIEAsfV3xpA=', 'staff',   1),
+    (6, 'liuyang',  '刘洋',       'pbkdf2_sha256$260000$ncyCfj5t2vsDaG/2z8ur+g==$kUXK/dSCTqGo/8mQNfjWy7A/LWHOB3jpKETzzMbM5rc=', 'staff',   2),
+    (7, 'sunming', '孙明', 'pbkdf2_sha256$260000$8+mYYOpjyRFfv4zxm9W9Gw==$lD3hQ2+hxY2x0sp7BWiwsUkt8vHDDzxaGTWSGPwJzAA=', 'executive', 2);
 
-UPDATE departments SET manager_id = 2 WHERE id = 1;  -- 张伟 管技术部
+UPDATE users SET email = username || '@example.org';
+
+UPDATE departments SET manager_id = 2 WHERE id = 1;  -- 张伟 管研发部
 UPDATE departments SET manager_id = 3 WHERE id = 2;  -- 李娜 管市场部
 UPDATE departments SET manager_id = 4 WHERE id = 3;  -- 王芳 管财务部，同时是财务
 
@@ -27,7 +30,7 @@ UPDATE departments SET manager_id = 4 WHERE id = 3;  -- 王芳 管财务部，�
 --   2 陈杰 报销 张伟已通过，等财务
 --   3 刘洋 报销 被李娜驳回
 --   4 刘洋 请假 已通过
---   5 张伟 请假 审批中，他自己是经理，等管理员
+--   5 张伟 请假 审批中，他自己是经理，等企业负责人
 --   6 陈杰 报销 草稿
 
 INSERT INTO requests (id, type, title, applicant_id, department_id, client_key,
@@ -55,6 +58,13 @@ INSERT INTO expense_details (request_id, category, amount, reason) VALUES
     (2, 'travel', 386.50, '10 月 3 日到 5 日去杭州见客户，高铁往返'),
     (3, 'meal',   2680.00, '招待客户晚餐'),
     (6, 'office', 129.00, '工位显示器太矮，买个支架');
+
+INSERT INTO request_steps (request_id, step, approver, approver_id, approver_name, approver_role, rule)
+SELECT s.rid, s.step, s.kind, u.id, u.display_name, u.role, '顺序审批 v1 · ' || s.kind
+FROM (VALUES (1,1,'manager',2), (2,1,'manager',2), (2,2,'finance',4),
+             (3,1,'manager',3), (3,2,'finance',4), (4,1,'manager',3),
+             (5,1,'executive',7)) AS s(rid, step, kind, uid)
+JOIN users u ON u.id = s.uid;
 
 INSERT INTO approvals (request_id, round, step, approver_id, decision, comment, created_at) VALUES
     (2, 1, 1, 2, 'approve', '',                            '2026-10-07 10:30'),

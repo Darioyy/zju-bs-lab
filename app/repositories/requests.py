@@ -5,7 +5,10 @@ from psycopg import Connection, sql
 # 单据加上申请人姓名、部门名和部门经理，权限判断要用 manager_id
 COLUMNS = """
     r.*, u.display_name AS applicant_name,
-    d.name AS department_name, d.manager_id
+    d.name AS department_name,
+    CASE WHEN r.status = 'draft' THEN d.manager_id ELSE
+        (SELECT s.approver_id FROM request_steps s
+         WHERE s.request_id = r.id AND s.step = 1 AND s.approver = 'manager') END AS manager_id
 """
 FROM = """
     FROM requests r
@@ -20,13 +23,56 @@ UPDATABLE = {"title", "status", "round", "total_steps", "current_step",
 
 
 def get(conn: Connection, request_id: int) -> dict | None:
-    """单据，另外带上 approver_ids：在这张单上审批过的人（所有轮次），权限判断要用。"""
-    return conn.execute(
-        "SELECT" + COLUMNS + """,
-            ARRAY(SELECT a.approver_id FROM approvals a WHERE a.request_id = r.id) AS approver_ids
-        """ + FROM + "WHERE r.id = %s",
-        (request_id,),
-    ).fetchone()
+    row = conn.execute(SELECT_REQUEST + "WHERE r.id = %s", (request_id,)).fetchone()
+    if row:
+        row["steps"] = conn.execute("""
+            SELECT step, approver, approver_name, approver_id, rule FROM request_steps
+            WHERE request_id = %s ORDER BY step
+        """, (request_id,)).fetchall()
+    return row
+
+
+def resolve_person(conn: Connection, kind: str, applicant: int, manager: int | None) -> dict | None:
+    """角色有多人时选编号最小的在职非本人账号，并锁定到提交事务结束。"""
+    if kind == "manager":
+        return conn.execute("""
+            SELECT id, display_name, role FROM users WHERE id = %s AND is_active AND id <> %s
+            FOR SHARE
+        """, (manager, applicant)).fetchone()
+    return conn.execute("""
+        SELECT id, display_name, role FROM users WHERE is_active AND id <> %s
+        AND (role = %s OR %s = ANY(extra_roles)) ORDER BY id LIMIT 1 FOR SHARE
+    """, (applicant, kind, kind)).fetchone()
+
+
+def store_step(conn: Connection, rid: int, step: int, kind: str, person: dict, rule: str) -> None:
+    conn.execute("""
+        INSERT INTO request_steps(request_id, step, approver, approver_id, approver_name, approver_role, rule)
+        VALUES (%s, %s, %s, %s, %s, %s, %s)
+    """, (rid, step, kind, person["id"], person["display_name"], person["role"], rule))
+
+
+def copy_application(conn: Connection, req: dict, department_id: int) -> int:
+    """同一原单只派生一个副本。重复请求返回同一编号，不覆盖已编辑的内容。"""
+    row = conn.execute("""
+        INSERT INTO requests(type, title, applicant_id, department_id, client_key, source_request_id, round)
+        VALUES (%s, %s, %s, %s, gen_random_uuid(), %s, %s)
+        ON CONFLICT (source_request_id) DO NOTHING RETURNING id
+    """, (req["type"], req["title"], req["applicant_id"], department_id, req["id"], req["round"])).fetchone()
+    if not row:
+        return conn.execute("SELECT id FROM requests WHERE source_request_id = %s",
+                            (req["id"],)).fetchone()["id"]
+    if req["type"] == "leave":
+        conn.execute("""
+            INSERT INTO leave_details(request_id, kind, start_date, end_date, days, reason)
+            SELECT %s, kind, start_date, end_date, days, reason FROM leave_details WHERE request_id = %s
+        """, (row["id"], req["id"]))
+    else:
+        conn.execute("""
+            INSERT INTO expense_details(request_id, category, amount, reason)
+            SELECT %s, category, amount, reason FROM expense_details WHERE request_id = %s
+        """, (row["id"], req["id"]))
+    return row["id"]
 
 
 def list_by_applicant(conn: Connection, applicant_id: int, status: str | None) -> list[dict]:
@@ -39,27 +85,18 @@ def list_by_applicant(conn: Connection, applicant_id: int, status: str | None) -
     return conn.execute(query, params).fetchall()
 
 
-# 待 user 审批的条件，和 workflow.can_approve 一致，改一处要同时改另一处。
-# 列表和数量共用这一段，免得两边的条件对不上
+# 列表和数量共用同一个实际审批人条件。
 TODO_WHERE = """
-    WHERE r.status = 'pending'
-      AND r.applicant_id <> %(uid)s
-      AND (%(is_admin)s
-           OR (r.current_step = 1 AND d.manager_id = %(uid)s)
-           OR (r.current_step = 2 AND %(is_finance)s))
+    WHERE r.status = 'pending' AND r.applicant_id <> %(uid)s
+      AND EXISTS (SELECT 1 FROM request_steps s WHERE s.request_id = r.id
+                  AND s.step = r.current_step AND s.approver_id = %(uid)s)
 """
-
-
-def _todo_params(user: dict) -> dict:
-    return {"uid": user["id"],
-            "is_admin": user["role"] == "admin",
-            "is_finance": user["role"] == "finance"}
 
 
 def list_todo(conn: Connection, user: dict) -> list[dict]:
     """待 user 审批的单子。"""
     return conn.execute(
-        SELECT_REQUEST + TODO_WHERE + "ORDER BY r.submitted_at", _todo_params(user)
+        SELECT_REQUEST + TODO_WHERE + "ORDER BY r.submitted_at", {"uid": user["id"]}
     ).fetchall()
 
 
@@ -71,17 +108,13 @@ def count_todo(conn: Connection, user: dict) -> int:
         FROM requests r
         JOIN departments d ON d.id = r.department_id
         """ + TODO_WHERE,
-        _todo_params(user),
+        {"uid": user["id"]},
     ).fetchone()
     return row["n"]
 
 
 def list_done(conn: Connection, user_id: int) -> list[dict]:
-    """user 审批过的单子，每张一行，按 user 最后一次审批的时间倒序。
-
-    同一张单 user 可能审过几次（驳回后重新提交，又轮到他），只取最后一次，
-    带上那次的结论 my_decision 和时间 my_decided_at。
-    """
+    """按本人的最后一次审批时间倒序，每个申请编号一行，原件和副本分别显示。"""
     return conn.execute(
         """
         SELECT * FROM (

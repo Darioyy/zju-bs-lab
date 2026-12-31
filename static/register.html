@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>注册 - 审批系统</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+  <main class="login register">
+    <h1>申请加入部门</h1>
+    <p class="subtitle">管理员确认后，即可使用员工账号登录</p>
+    <div id="message" role="status" aria-live="polite"></div>
+    <form class="card" id="register-form">
+      <div class="field">
+        <label for="username">用户名</label>
+        <input id="username" name="username" required pattern="[a-z0-9_]{3,32}" maxlength="32"
+               autocomplete="username" placeholder="3～32 位小写字母、数字或下划线">
+        <div class="error-text" data-error="username"></div>
+      </div>
+      <div class="field">
+        <label for="display_name">姓名</label>
+        <input id="display_name" name="display_name" autocomplete="name" maxlength="50" required>
+        <div class="error-text" data-error="display_name"></div>
+      </div>
+      <div class="field">
+        <label for="email">邮箱</label>
+        <input id="email" name="email" type="email" autocomplete="email" maxlength="254" required>
+        <div class="error-text" data-error="email"></div>
+      </div>
+      <div class="field">
+        <label for="department_id">申请部门</label>
+        <select id="department_id" name="department_id" required><option value="">请选择部门</option></select>
+        <div class="error-text" data-error="department_id"></div>
+      </div>
+      <div class="field">
+        <label for="password">密码</label>
+        <input id="password" name="password" type="password" minlength="8" maxlength="128"
+               autocomplete="new-password" placeholder="至少 8 个字符" required>
+        <div class="error-text" data-error="password"></div>
+      </div>
+      <button class="primary">提交注册申请</button>
+    </form>
+    <p class="center"><a href="login.html">返回登录</a></p>
+  </main>
+  <script src="js/common.js"></script>
+  <script src="js/register.js"></script>
+</body>
+</html>

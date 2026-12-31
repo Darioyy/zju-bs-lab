@@ -34,14 +34,14 @@ def run_together(*calls):
 
 
 def test_two_approvers_at_once_only_one_succeeds(client, db):
-    """2 号报销单停在第 2 级。财务王芳和管理员拿着同一个版本号同时点「通过」。"""
-    wangfang, admin = client("wangfang"), client("admin")
+    """2 号报销单停在第 2 级。财务王芳在两个窗口拿着同一个版本号同时点「通过」。"""
+    wangfang, other = client("wangfang"), client("wangfang")
     version = wangfang.get("/api/requests/2").json()["version"]
 
     def approve(c):
         return lambda: c.post("/api/requests/2/approve", json={"version": version}).status_code
 
-    codes = run_together(approve(wangfang), approve(admin))
+    codes = run_together(approve(wangfang), approve(other))
 
     assert sorted(codes) == [200, 409]
     n = db.execute(

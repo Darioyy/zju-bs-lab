@@ -12,23 +12,18 @@ ORDER BY r.updated_at DESC;
 
 
 -- 待我审批
--- 第 1 级：我是申请人所在部门的经理；第 2 级：我是财务；管理员两级都能审。都要排除自己的单子。
+-- 登录用户必须是当前节点的实际审批人。
 \set uid 2
 
 SELECT r.id, r.type, r.title, u.display_name AS applicant, r.current_step, r.submitted_at
 FROM requests r
 JOIN users u ON u.id = r.applicant_id
-JOIN departments d ON d.id = r.department_id
-JOIN users me ON me.id = :uid
-WHERE r.status = 'pending'
-  AND r.applicant_id <> me.id
-  AND (me.role = 'admin'
-       OR (r.current_step = 1 AND d.manager_id = me.id)
-       OR (r.current_step = 2 AND me.role = 'finance'))
+JOIN request_steps s ON s.request_id = r.id AND s.step = r.current_step
+WHERE r.status = 'pending' AND r.applicant_id <> :uid AND s.approver_id = :uid
 ORDER BY r.submitted_at;
 
--- 换成管理员看一下：应该能看到张伟自己的那张请假（5 号）
-\set uid 1
+-- 企业负责人孙明能看到张伟自己的请假（5 号）
+\set uid 7
 -- （重新执行上面那条查询）
 
 
@@ -40,9 +35,9 @@ FROM requests r
 JOIN expense_details e ON e.request_id = r.id
 WHERE r.id = :rid;
 
-SELECT a.round, a.step, u.display_name AS approver, a.decision, a.comment, a.created_at
+SELECT a.round, a.step, s.approver_name AS approver, a.decision, a.comment, a.created_at
 FROM approvals a
-JOIN users u ON u.id = a.approver_id
+JOIN request_steps s ON s.request_id = a.request_id AND s.step = a.step
 WHERE a.request_id = :rid
 ORDER BY a.round, a.step;
 

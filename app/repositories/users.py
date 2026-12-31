@@ -1,14 +1,14 @@
 from psycopg import Connection
 
 # 返回给管理页面的列，不带密码哈希
-COLUMNS = "u.id, u.username, u.display_name, u.role, u.department_id, u.is_active"
+COLUMNS = "u.id, u.username, u.display_name, u.role, u.email, u.extra_roles, u.pending, u.department_id, u.is_active"
 
 
 def get_by_username(conn: Connection, username: str) -> dict | None:
     return conn.execute(
         """
-        SELECT id, username, display_name, password_hash, role, department_id, is_active
-        FROM users
+        SELECT u.*, d.name AS department_name
+        FROM users u LEFT JOIN departments d ON d.id = u.department_id
         WHERE username = %s
         """,
         (username,),
@@ -36,24 +36,24 @@ def list_all(conn: Connection) -> list[dict]:
 
 
 def insert(conn: Connection, username: str, display_name: str, password_hash: str,
-           role: str, department_id: int | None) -> int:
+           role: str, department_id: int | None, extra_roles: list[str]) -> int:
     # username 有唯一约束，重复会抛 UniqueViolation
     row = conn.execute(
         """
-        INSERT INTO users (username, display_name, password_hash, role, department_id)
-        VALUES (%s, %s, %s, %s, %s)
+        INSERT INTO users (username, display_name, password_hash, role, department_id, extra_roles)
+        VALUES (%s, %s, %s, %s, %s, %s)
         RETURNING id
         """,
-        (username, display_name, password_hash, role, department_id),
+        (username, display_name, password_hash, role, department_id, extra_roles),
     ).fetchone()
     return row["id"]
 
 
 def update(conn: Connection, user_id: int, display_name: str, role: str,
-           department_id: int | None) -> None:
+           department_id: int | None, extra_roles: list[str]) -> None:
     conn.execute(
-        "UPDATE users SET display_name = %s, role = %s, department_id = %s WHERE id = %s",
-        (display_name, role, department_id, user_id),
+        "UPDATE users SET display_name = %s, role = %s, department_id = %s, extra_roles = %s WHERE id = %s",
+        (display_name, role, department_id, extra_roles, user_id),
     )
 
 

@@ -4,6 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>管理 - 审批系统</title>
+  <link rel="icon" href="icon.svg">
   <link rel="stylesheet" href="css/style.css">
 </head>
 <body>
@@ -75,10 +76,15 @@
             <div class="error-text" data-error="department_id"></div>
           </div>
         </div>
+        <fieldset class="plain extra-roles">
+          <legend>兼任角色</legend>
+          <label><input type="checkbox" name="extra_roles" value="finance"> 财务</label>
+          <label><input type="checkbox" name="extra_roles" value="executive"> 企业负责人</label>
+        </fieldset>
         <div class="field" id="initial-password-field">
           <label for="user-password">初始密码</label>
           <input id="user-password" name="password" type="password" maxlength="128" autocomplete="new-password"
-                 placeholder="至少 6 个字符">
+                 placeholder="至少 8 个字符">
           <div class="error-text" data-error="password"></div>
         </div>
         <div class="buttons">
@@ -91,7 +97,7 @@
         <div class="field">
           <label for="new-password">新密码</label>
           <input id="new-password" name="password" type="password" maxlength="128" autocomplete="new-password"
-                 placeholder="至少 6 个字符，重置后对方要用新密码重新登录">
+                 placeholder="至少 8 个字符，重置后对方要用新密码重新登录">
           <div class="error-text" data-error="password"></div>
         </div>
         <div class="buttons">
@@ -107,8 +113,17 @@
         </table>
       </div>
     </section>
+    <section id="audit" hidden>
+      <h2>管理记录</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>时间</th><th>管理员</th><th>操作</th><th>对象</th><th>变更</th></tr></thead>
+          <tbody id="audit-rows"></tbody>
+        </table>
+      </div>
+    </section>
   </main>
   <script src="js/common.js"></script>
-  <script src="js/admin.js"></script>
+  <script src="js/navigation.js"></script>
 </body>
 </html>

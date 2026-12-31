@@ -4,7 +4,7 @@ const form = document.getElementById('login-form');
 // 不能只看是不是以 / 开头：浏览器把 /\坏网站 当成 //坏网站，也是外站。所以按浏览器的规则解析，再比较 origin
 // 比较通过后跳完整地址，不只取路径：/.//坏网站 规范化后路径是 //坏网站，单独拿出来又成了外站
 function nextPage() {
-  const next = params.get('next');
+  const next = new URLSearchParams(location.search).get('next');
   if (next) {
     try {
       const url = new URL(next, location.origin);

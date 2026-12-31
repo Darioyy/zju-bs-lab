@@ -18,7 +18,7 @@ def test_list_returns_only_declared_fields(client):
 
 def test_detail_fields(client):
     r = client("chenjie").get("/api/requests/2").json()
-    assert set(r) == LIST_FIELDS | {"leave", "expense", "approvals", "steps", "actions"}
+    assert set(r) == LIST_FIELDS | {"leave", "expense", "approvals", "steps", "actions", "source_request_id"}
     assert r["leave"] is None
     assert r["expense"]["amount"] == 386.5  # 金额是数字，不是字符串
     assert set(r["approvals"][0]) == {"round", "step", "decision", "comment", "created_at",
@@ -33,13 +33,14 @@ def test_leave_days_is_number(client):
 
 def test_me_has_no_password_hash(client):
     me = client("chenjie").get("/api/me").json()
-    assert set(me) == {"id", "username", "display_name", "role", "department_id"}
+    assert set(me) == {"id", "username", "display_name", "role", "department_id",
+                       "department_name", "extra_roles", "email"}
 
 
 def test_admin_user_list_fields(client):
     users = client("admin").get("/api/admin/users").json()
     assert set(users[0]) == {"id", "username", "display_name", "role", "department_id",
-                             "is_active", "created_at", "department_name", "manages"}
+                             "is_active", "email", "extra_roles", "pending", "created_at", "department_name", "manages"}
 
 
 # 缓存 ------------------------------------------------------------------
@@ -84,8 +85,10 @@ def test_docs_page_has_no_csp(client):
 def test_pages_have_no_inline_style_or_script(client):
     # CSP 不允许内联样式和脚本，页面里写了就会失效
     c = client()
-    for page in ("login", "index", "todo", "form", "detail", "admin", "password"):
-        html = c.get(f"/{page}.html").text
+    for page in ("login", "register", "index", "todo", "form", "detail", "admin", "password"):
+        response = c.get(f"/{page}.html")
+        assert response.status_code == 200
+        html = response.text
         assert "style=" not in html, page
         assert "<script>" not in html, page
         assert " onclick=" not in html, page

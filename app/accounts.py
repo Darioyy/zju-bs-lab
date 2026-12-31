@@ -15,7 +15,7 @@ def user_errors(admin: dict, role: str, department_id: int | None,
     """
     errors = {}
     if role != "admin" and department_id is None:
-        errors["department_id"] = "普通员工和财务必须属于一个部门"
+        errors["department_id"] = "非管理员必须属于一个部门"
     if target is not None and target["id"] == admin["id"] and role != "admin":
         # 防止把自己降级后系统里没有管理员可用
         errors["role"] = "不能取消自己的管理员身份"

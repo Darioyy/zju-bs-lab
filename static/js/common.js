@@ -6,10 +6,14 @@ const TEXT = {
   kind: { annual: '年假', sick: '病假', personal: '事假' },
   category: { travel: '差旅', office: '办公用品', meal: '招待', other: '其他' },
   decision: { approve: '通过', reject: '驳回' },
-  role: { staff: '普通员工', finance: '财务', admin: '管理员' },
+  role: { staff: '普通员工', finance: '财务', executive: '企业负责人', admin: '管理员' },
 };
 
-const params = new URLSearchParams(location.search);
+function roleText(user) {
+  return [user.role, ...user.extra_roles].map((r) => TEXT.role[r]).join('、');
+}
+
+let pageRequests = new AbortController();
 
 class ApiError extends Error {
   // detail 是一句话，或者是字段错误的列表（422），见后端 handlers.py
@@ -26,7 +30,7 @@ class ApiError extends Error {
 }
 
 async function api(method, path, body) {
-  const options = { method, headers: {} };
+  const options = { method, headers: {}, signal: pageRequests.signal };
   if (body !== undefined) {
     options.headers['Content-Type'] = 'application/json';
     options.body = JSON.stringify(body);
@@ -35,9 +39,11 @@ async function api(method, path, body) {
   try {
     res = await fetch('/api' + path, options);
   } catch (e) {
+    if (options.signal.aborted) throw options.signal.reason;
     throw new ApiError(0, '连不上服务器');
   }
   const data = res.status === 204 ? null : await res.json().catch(() => null);
+  if (options.signal.aborted) throw options.signal.reason;
   if (res.status === 401 && path !== '/login') {
     // 没登录或过期了，去登录，登录完再回到这一页
     location.href = 'login.html?next=' + encodeURIComponent(location.pathname + location.search);
@@ -94,7 +100,7 @@ function showFlash() {
 }
 
 function showError(err) {
-  if (err.status === 401) return; // 已经在跳登录页了
+  if (err.name === 'AbortError' || err.status === 401) return; // 已经在跳登录页了
   showMessage(err.message || String(err));
 }
 
@@ -130,7 +136,7 @@ function linkRow(href, cells, attrs = {}) {
   return el('tr', {
     ...attrs,
     class: ((attrs.class || '') + ' link').trim(),
-    onclick: (e) => { if (!e.target.closest('a, button')) location.href = href; },
+    onclick: (e) => { if (!e.target.closest('a, button')) navigateTo(href); },
   }, tds);
 }
 
@@ -190,9 +196,9 @@ async function logout() {
 async function initPage() {
   const user = await api('GET', '/me');
   const here = location.pathname.split('/').pop() || 'index.html';
-  const link = (href, ...text) => el('a', { href, class: href === here ? 'active' : null }, text);
-  // append(null) 会插入文字“null”，所以先去掉不显示的项
-  document.getElementById('nav').append(...[
+  const link = (href, ...text) => el('a', { href, class: href === here ? 'active' : null, 'aria-current': href === here ? 'page' : null }, text);
+  // 导航按最新登录用户生成，避免跨账号复用权限。
+  document.getElementById('nav').replaceChildren(...[
     el('span', { class: 'brand' }, '审批系统'),
     link('index.html', '我的申请'),
     link('todo.html', '待我审批', el('span', { id: 'todo-count', class: 'count', hidden: true })),
@@ -201,7 +207,7 @@ async function initPage() {
     // 姓名和退出放在一起，窄屏折行时一起换到第二行
     el('span', { class: 'account' },
       el('span', { class: 'who' }, user.display_name),
-      link('password.html', '改密码'),
+      link('password.html', '个人信息'),
       el('button', { class: 'link', onclick: logout }, '退出')),
   ].filter(Boolean));
   // 待我审批页自己会取列表，用列表的长度就行，不用再请求一次
