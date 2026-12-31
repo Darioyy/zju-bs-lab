@@ -35,6 +35,10 @@ def get_detail(conn: Connection, user: dict, request_id: int) -> dict:
     getter = {"leave": repo.get_leave, "expense": expenses.get, "travel": repo.get_travel,
               "purchase": purchases.get, "custom": template_repo.get}
     req[req["type"]] = getter[req["type"]](conn, request_id)
+    if req["type"] == "expense":
+        owner = user["id"] if workflow.is_applicant(user, req) else None
+        inactive = req["status"] in ("rejected", "withdrawn")
+        req["expense"]["duplicate_attachment_ids"] = [] if inactive else expenses.duplicates(conn, request_id, owner)
     req["approvals"] = approvals.list_by_request(conn, request_id)
     req["attachments"] = attachments.list_metadata(conn, request_id)
     if req["status"] == "draft":

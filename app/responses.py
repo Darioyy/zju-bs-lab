@@ -68,6 +68,11 @@ class Inbox(BaseModel):
     unread: int
 
 
+class Updates(Inbox):
+    user_id: int
+    todo: int
+
+
 class DepartmentStats(BaseModel):
     name: str
     statuses: dict[Status, int]
@@ -156,6 +161,7 @@ class ExpenseLink(BaseModel):
 class ExpenseOut(ExpenseIn):
     amount: Decimal
     linked: ExpenseLink | None
+    duplicate_attachment_ids: list[int]
 
 
 class TravelOut(BaseModel):

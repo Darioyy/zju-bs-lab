@@ -34,6 +34,22 @@ def fingerprints(conn: Connection, rid: int, ids: list[int]) -> dict[int, bytes]
     """, (rid, ids))}
 
 
+def duplicates(conn: Connection, rid: int, owner: int | None) -> list[int]:
+    """只提示本单已绑定的文件。申请人不能拿上传接口探测其他人的报销。"""
+    return [row["attachment_id"] for row in conn.execute("""
+        SELECT t.attachment_id
+        FROM expense_receipts t JOIN attachments a ON a.id = t.attachment_id
+        WHERE t.request_id = %(rid)s AND EXISTS (
+            SELECT 1 FROM attachments b
+            JOIN expense_receipts other ON other.attachment_id = b.id AND other.request_id = b.request_id
+            JOIN requests r ON r.id = b.request_id
+            WHERE b.request_id <> t.request_id AND r.status IN ('pending', 'approved')
+              AND (%(owner)s::integer IS NULL OR r.applicant_id = %(owner)s)
+              AND sha256(b.content) = sha256(a.content) AND b.content = a.content
+        ) ORDER BY t.attachment_id
+    """, {"rid": rid, "owner": owner})]
+
+
 def get(conn: Connection, rid: int) -> dict:
     data = conn.execute("""
         SELECT reason, notes, linked_request_id FROM expense_details WHERE request_id = %s

@@ -133,6 +133,8 @@ CREATE TABLE attachments (
     size integer GENERATED ALWAYS AS (octet_length(content)) STORED,
     UNIQUE (request_id, id)
 );
+-- 只索引文件摘要，避免每次打开报销详情都读取所有历史票据。
+CREATE INDEX attachments_content_hash ON attachments (sha256(content));
 
 -- version 防止管理界面覆盖并发修改，revision 只在发布新定义时递增。
 CREATE TABLE templates (
