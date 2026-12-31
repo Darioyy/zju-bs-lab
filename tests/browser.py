@@ -1,4 +1,4 @@
-"""第 7 批浏览器回归，只对本机独立演示卷运行。需要 Edge、Playwright 和 Pillow。
+"""浏览器回归测试，只对本机独立演示卷运行。需要 Edge、Playwright 和 Pillow。
 
 在仓库根目录从独立新卷启动部署版 Compose，仅将 nginx 映射到 127.0.0.1:18753。
 python tests/browser.py layout history custom flow
