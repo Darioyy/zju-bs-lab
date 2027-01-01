@@ -653,9 +653,20 @@ def history():
     expect(p.locator("[name=end]")).to_have_js_property("validationMessage", "")
     p.click(".filter")
     choose(p, "#status-filter", "draft")
+    # 暂缓获取当前用户，复现筛选后列表还未加载时立即输入关键词。
+    p.evaluate("""() => {
+        const original = window.initPage;
+        window.initPage = async () => {
+            window.initPage = original;
+            await new Promise(resolve => { window.resumeList = resolve; });
+            return original();
+        };
+    }""")
     p.click("#advanced button.primary")
     p.wait_for_url("**/*status=draft*")
     p.fill(".search input", "#6")
+    assert p.evaluate("new URLSearchParams(location.search).get('q')") == "#6"
+    p.evaluate("window.resumeList()")
     expect(current).to_have_attribute("data-id", "6")
     p.set_viewport_size(dict(width=390, height=844))
     assert rows.first.evaluate(

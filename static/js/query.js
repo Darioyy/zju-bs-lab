@@ -205,9 +205,6 @@ export async function requestList(params, scope, emptyText) {
   }
 
   try {
-    viewer = await initPage();
-    if (signal.aborted) return;
-    narrow.addEventListener('change', () => { if (selected) inspect(selected); }, { signal });
     let timer;
     signal.addEventListener('abort', () => clearTimeout(timer), { once: true });
     input.addEventListener('input', event => {
@@ -219,8 +216,12 @@ export async function requestList(params, scope, emptyText) {
       if (input.value.trim()) params.set('q', input.value.trim());
       else params.delete('q');
       history.replaceState(null, '', pageLink(params, 1));
-      timer = setTimeout(load, 220);
-    });
+      // 获取用户期间输入的关键词会随首次加载提交。
+      if (viewer) timer = setTimeout(load, 220);
+    }, { signal });
+    viewer = await initPage();
+    if (signal.aborted) return;
+    narrow.addEventListener('change', () => { if (selected) inspect(selected); }, { signal });
     await load();
   } catch (err) {
     loading.hidden = true;
