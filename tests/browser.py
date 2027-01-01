@@ -394,6 +394,7 @@ def flow():
     travel = submit(p)
     expect(p.locator(".current-step")).to_contain_text("张伟")
     expect(m.locator(".reminder")).to_contain_text(run, timeout=12000)
+    expect(m.locator(".reminder")).not_to_contain_text("false")
     m.tap(".reminder a:first-child")
     m.wait_for_selector("#comment")
     accept(m, travel)

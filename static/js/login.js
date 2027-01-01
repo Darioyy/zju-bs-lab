@@ -29,7 +29,8 @@ form.addEventListener('submit', async (event) => {
     accountChannel?.postMessage('changed');
     location.href = nextPage();
   } catch (err) {
-    showMessage(err.message); // 这里的 401 是密码错，要显示出来，不能用 showError
+    // 登录页统一提示，不区分账号状态。限流等其他错误保留原提示。
+    showMessage(err.status === 401 ? '登录失败，请核对用户名和密码。' : err.message);
     button.disabled = false;
   }
 });

@@ -10,9 +10,9 @@ function announce(notices) {
   banner?.remove();
   banner = el('aside', { class: 'reminder', role: 'status', 'aria-live': 'polite' });
   document.body.append(banner);
-  banner.append(el('a', { href, onclick: () => banner.remove() }, el('strong', {}, title), '　', n.title),
-    notices.length > 1 && el('a', { href: 'notifications.html' }, '查看全部'),
-    el('button', { type: 'button', class: 'link', onclick: () => banner.remove() }, '关闭'));
+  banner.append(el('a', { href, onclick: () => banner.remove() }, el('strong', {}, title), '　', n.title));
+  if (notices.length > 1) banner.append(el('a', { href: 'notifications.html' }, '查看全部'));
+  banner.append(el('button', { type: 'button', class: 'link', onclick: () => banner.remove() }, '关闭'));
   banner.dataset.id = n.id;
 }
 
